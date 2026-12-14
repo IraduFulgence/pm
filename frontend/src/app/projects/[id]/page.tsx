@@ -16,7 +16,7 @@ import { TASK_STATUSES, cn, daysUntil, fmtDate, fmtMoney, pct, projectStatusMeta
 import { useStore } from "@/store/useStore";
 import { useUI } from "@/store/useUI";
 
-const TABS = ["Overview", "Board", "List", "Timeline", "Milestones", "Budget", "Risks"] as const;
+const TABS = ["Board", "Overview", "List", "Timeline", "Milestones", "Budget", "Risks"] as const;
 type Tab = (typeof TABS)[number];
 
 export default function ProjectPage() {
@@ -24,7 +24,7 @@ export default function ProjectPage() {
   const router = useRouter();
   const s = useStore();
   const { openProjectModal, openNewTask } = useUI();
-  const [tab, setTab] = useState<Tab>("Overview");
+  const [tab, setTab] = useState<Tab>("Board");
   const { state, setState, filtered } = useTaskFilters(id);
   const project = s.projects.find((p) => p.id === id);
 
