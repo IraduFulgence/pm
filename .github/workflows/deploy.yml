@@ -43,7 +43,7 @@ jobs:
         run: npx tsc --noEmit
 
   # ------------------------------------------------------------
-  # 2. BUILD (Next.js) — runs only if tests pass
+  # 2. BUILD (Next.js) — runs only if quality checks pass
   # ------------------------------------------------------------
   build:
     name: Build Next.js
