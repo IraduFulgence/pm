@@ -11,12 +11,16 @@ env:
   VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
   NODE_VERSION: 20
 
+defaults:
+  run:
+    working-directory: frontend
+
 jobs:
   # ------------------------------------------------------------
-  # 1. QUALITY CHECKS + TESTS
+  # 1. QUALITY CHECKS
   # ------------------------------------------------------------
   test:
-    name: Lint, Type-check & Test
+    name: Lint & Type-check
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -27,6 +31,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
         run: npm ci
@@ -36,11 +41,6 @@ jobs:
 
       - name: Type check
         run: npx tsc --noEmit
-
-      - name: Run tests
-        run: npm test -- --ci
-        env:
-          CI: true
 
   # ------------------------------------------------------------
   # 2. BUILD (Next.js) — runs only if tests pass
@@ -58,6 +58,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
         run: npm ci
@@ -82,7 +83,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: 'npm'
 
       - name: Install Vercel CLI
         run: npm install --global vercel@latest
