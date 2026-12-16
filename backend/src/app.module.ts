@@ -6,7 +6,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { HealthModule } from './health/health.module.js';
-
+import { UsersModule } from './users/users.module.js';
 @Module({
   imports: [
     ConfigModule.forRoot({isGlobal:true}),
@@ -25,6 +25,7 @@ import { HealthModule } from './health/health.module.js';
         }),
       }),
     HealthModule,
+    UsersModule,
   ],
   controllers: [AppController],
   providers: [AppService],
