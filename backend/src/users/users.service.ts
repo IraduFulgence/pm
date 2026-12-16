@@ -5,7 +5,6 @@ import { User } from './entities/user.entity.js';
 import { Role } from './enums/role.enum.js';
 import * as bcrypt from 'bcrypt';
 
-
 @Injectable()
 export class UsersService {
     constructor(
@@ -30,6 +29,14 @@ export class UsersService {
     async findAll(): Promise<User[]>{
         return this.userRepository.find({order:{createdAt:'DESC'}});
     }
+
+    async findByEmailWithPassword(email: string): Promise<User | null> {
+  return this.userRepository
+    .createQueryBuilder('user')
+    .addSelect('user.password')
+    .where('user.email = :email', { email })
+    .getOne();
+}
 
     // create user
     async create(data:{
