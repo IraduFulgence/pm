@@ -1,38 +1,77 @@
-import { Entity,PrimaryGeneratedColumn, Column,
-    CreateDateColumn, UpdateDateColumn, Index
- } from "typeorm";
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
+  type Relation,
+} from 'typeorm';
+import { Organization } from '../../organizations/entities/organization.entity.js';
+import { Role } from '../enums/role.enum.js';
 
- import { Role } from "../enums/role.enum.js";
+/** Personal settings the frontend keeps per user, such as theme and dashboard layout. */
+export interface Preferences {
+  theme?: 'light' | 'dark' | 'system';
+  dashboardWidgets?: string[];
+  hiddenWidgets?: string[];
+}
 
- @Entity('users')
- export class User{
-    @PrimaryGeneratedColumn('uuid')
-    id: string;
+@Entity('users')
+export class User {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
 
-    @Column({type:'varchar',length:100})
-    @Index({unique:true})
-    email: string;
+  /** Null for super admins, who belong to the platform. */
+  @Column({ type: 'uuid', nullable: true })
+  @Index()
+  orgId: string | null;
 
-    @Column({type:'varchar',length:100})
-    name: string;
+  @ManyToOne(() => Organization, { onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'orgId' })
+  organization: Relation<Organization> | null;
 
-    @Column({type:'varchar',length:100})
-    // unique
-    @Index({unique:true})
-    phone: string;
+  @Column({ type: 'varchar', length: 100 })
+  @Index({ unique: true })
+  email: string;
 
-    @Column({type:'varchar',length:100, select:false})
-    password: string;
+  @Column({ type: 'varchar', length: 100 })
+  name: string;
 
-    @Column({type:'enum', enum: Role, default: Role.STAFF})
-    role: Role;
+  // unique when given; not everyone has one on file
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  @Index({ unique: true })
+  phone: string | null;
 
-    @Column({type:'boolean', default:true})
-    isActive: boolean;
+  @Column({ type: 'varchar', length: 100, select: false })
+  password: string;
 
-    @CreateDateColumn({type:'timestamptz'})
-    createdAt: Date;
+  @Column({ type: 'enum', enum: Role, default: Role.STAFF })
+  role: Role;
 
-    @UpdateDateColumn({type:'timestamptz'})
-    updatedAt: Date;
- }
+  /** Job title */
+  @Column({ type: 'varchar', length: 100, default: '' })
+  title: string;
+
+  /** Avatar color */
+  @Column({ type: 'varchar', length: 7, default: '#6366f1' })
+  color: string;
+
+  /** Weekly capacity */
+  @Column({ type: 'int', default: 40 })
+  capacityHours: number;
+
+  @Column({ type: 'jsonb', default: {} })
+  preferences: Preferences;
+
+  @Column({ type: 'boolean', default: true })
+  isActive: boolean;
+
+  @CreateDateColumn({ type: 'timestamptz' })
+  createdAt: Date;
+
+  @UpdateDateColumn({ type: 'timestamptz' })
+  updatedAt: Date;
+}

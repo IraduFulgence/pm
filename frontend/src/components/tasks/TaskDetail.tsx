@@ -3,7 +3,7 @@
 import { formatDistanceToNow } from "date-fns";
 import { Play, Plus, Square, Trash2, X } from "lucide-react";
 import { useState } from "react";
-import { Avatar, Button, Drawer, Field, Input, Progress, Select, Textarea } from "@/components/ui";
+import { Avatar, Button, Drawer, Field, Input, Progress, Select, Textarea, useSubmit } from "@/components/ui";
 import type { Priority, Task, TaskStatus, TaskType } from "@/lib/types";
 import { POINTS, TASK_TYPES, methodologyOf, openSprints, phasesOf } from "@/lib/methodology";
 import { isOnProject } from "@/lib/permissions";
@@ -41,6 +41,9 @@ function TaskDetailBody({ task, onClose }: { task: Task; onClose: () => void }) 
   const timerOn = s.timer?.taskId === task.id;
   const update = (patch: Partial<Task>) => s.updateTask(task.id, patch);
 
+  // The title is edited here, so it can be empty for a moment while retyping
+  const [title, setTitle] = useState<string | null>(null);
+  const { busy, submit } = useSubmit();
   const [newSub, setNewSub] = useState("");
   const [comment, setComment] = useState("");
   const [logHours, setLogHours] = useState("");
@@ -86,8 +89,13 @@ function TaskDetailBody({ task, onClose }: { task: Task; onClose: () => void }) 
         <textarea
           readOnly={!canManage}
           aria-label="Task title"
-          value={task.title}
-          onChange={(e) => update({ title: e.target.value })}
+          value={title ?? task.title}
+          maxLength={300}
+          onChange={(e) => {
+            setTitle(e.target.value);
+            if (e.target.value.trim()) update({ title: e.target.value });
+          }}
+          onBlur={() => setTitle(null)}
           rows={1}
           className="w-full resize-none bg-transparent text-lg font-semibold leading-snug outline-none [field-sizing:content]"
         />
@@ -269,12 +277,14 @@ function TaskDetailBody({ task, onClose }: { task: Task; onClose: () => void }) 
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!newSub.trim()) return;
-                s.addSubtask(task.id, newSub.trim());
-                setNewSub("");
+                void submit(
+                  () => s.addSubtask(task.id, newSub.trim()),
+                  () => setNewSub(""),
+                );
               }}
             >
               <Input value={newSub} onChange={(e) => setNewSub(e.target.value)} placeholder="Add a subtask" />
-              <Button type="submit" size="icon" aria-label="Add subtask">
+              <Button type="submit" size="icon" disabled={busy} aria-label="Add subtask">
                 <Plus size={16} />
               </Button>
             </form>
@@ -297,12 +307,16 @@ function TaskDetailBody({ task, onClose }: { task: Task; onClose: () => void }) 
                 e.preventDefault();
                 const h = Number(logHours);
                 if (!h || h <= 0) return;
-                s.addTimeEntry({ taskId: task.id, memberId: s.settings.currentUserId, date: toISODate(new Date()), hours: h, note: "", billable: true });
-                setLogHours("");
+                void submit(
+                  () => s.addTimeEntry({ taskId: task.id, memberId: s.settings.currentUserId, date: toISODate(new Date()), hours: h, note: "", billable: true }),
+                  () => setLogHours(""),
+                );
               }}
             >
-              <Input type="number" min={0.25} step={0.25} value={logHours} onChange={(e) => setLogHours(e.target.value)} placeholder="Hours worked today" />
-              <Button type="submit">Log</Button>
+              <Input type="number" min={0.25} max={24} step={0.25} value={logHours} onChange={(e) => setLogHours(e.target.value)} placeholder="Hours worked today" />
+              <Button type="submit" disabled={busy}>
+                Log
+              </Button>
             </form>
           )}
         </section>
@@ -333,13 +347,15 @@ function TaskDetailBody({ task, onClose }: { task: Task; onClose: () => void }) 
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!comment.trim()) return;
-                s.addComment(task.id, comment.trim());
-                setComment("");
+                void submit(
+                  () => s.addComment(task.id, comment.trim()),
+                  () => setComment(""),
+                );
               }}
             >
               <Textarea rows={2} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Write a comment…" />
               <div className="flex justify-end">
-                <Button type="submit" variant="primary" size="sm">
+                <Button type="submit" variant="primary" size="sm" disabled={busy}>
                   Comment
                 </Button>
               </div>

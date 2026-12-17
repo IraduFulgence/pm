@@ -2,7 +2,7 @@
 
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { Badge, Button, Card, Empty, Field, Input, Modal, Progress, Select, Stat } from "@/components/ui";
+import { Badge, Button, Card, Empty, Field, Input, Modal, Progress, Select, Stat, useSubmit } from "@/components/ui";
 import type { ExpenseCategory } from "@/lib/types";
 import { fmtDate, fmtMoney, pct, toISODate } from "@/lib/utils";
 import { useStore } from "@/store/useStore";
@@ -117,6 +117,7 @@ export function Budget({ projectId }: { projectId?: string }) {
 function ExpenseModal({ open, onClose, projectId }: { open: boolean; onClose: () => void; projectId?: string }) {
   const projects = useStore((s) => s.projects);
   const addExpense = useStore((s) => s.addExpense);
+  const { busy, submit } = useSubmit();
   const [f, setF] = useState({ title: "", amount: "", category: "Other" as ExpenseCategory, date: toISODate(new Date()), projectId: projectId ?? "" });
   const pid = f.projectId || projectId || projects[0]?.id || "";
   return (
@@ -126,9 +127,13 @@ function ExpenseModal({ open, onClose, projectId }: { open: boolean; onClose: ()
         onSubmit={(e) => {
           e.preventDefault();
           if (!f.title || !Number(f.amount)) return;
-          addExpense({ title: f.title, amount: Number(f.amount), category: f.category, date: f.date, projectId: pid });
-          setF({ ...f, title: "", amount: "" });
-          onClose();
+          void submit(
+            () => addExpense({ title: f.title, amount: Number(f.amount), category: f.category, date: f.date, projectId: pid }),
+            () => {
+              setF({ ...f, title: "", amount: "" });
+              onClose();
+            },
+          );
         }}
       >
         <Field label="Description" className="col-span-2">
@@ -162,7 +167,7 @@ function ExpenseModal({ open, onClose, projectId }: { open: boolean; onClose: ()
           <Button type="button" variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary">
+          <Button type="submit" variant="primary" disabled={busy}>
             Add expense
           </Button>
         </div>

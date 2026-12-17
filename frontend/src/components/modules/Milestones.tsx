@@ -2,7 +2,7 @@
 
 import { CheckCircle2, Circle, Flag, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { Button, Empty, Field, Input, Modal, Progress, Select, Textarea } from "@/components/ui";
+import { Button, Empty, Field, Input, Modal, Progress, Select, Textarea, useSubmit } from "@/components/ui";
 import { cn, daysUntil, fmtDate, pct } from "@/lib/utils";
 import { usePermissions } from "@/store/useAuth";
 import { useStore } from "@/store/useStore";
@@ -95,6 +95,7 @@ export function Milestones({ projectId }: { projectId?: string }) {
 function MilestoneModal({ open, onClose, projectId }: { open: boolean; onClose: () => void; projectId?: string }) {
   const projects = useStore((s) => s.projects);
   const addMilestone = useStore((s) => s.addMilestone);
+  const { busy, submit } = useSubmit();
   const [f, setF] = useState({ title: "", description: "", dueDate: "", projectId: projectId ?? "" });
   const pid = f.projectId || projectId || projects[0]?.id || "";
   return (
@@ -104,9 +105,13 @@ function MilestoneModal({ open, onClose, projectId }: { open: boolean; onClose: 
         onSubmit={(e) => {
           e.preventDefault();
           if (!f.title || !f.dueDate || !pid) return;
-          addMilestone({ title: f.title, description: f.description, dueDate: f.dueDate, projectId: pid, done: false });
-          setF({ title: "", description: "", dueDate: "", projectId: projectId ?? "" });
-          onClose();
+          void submit(
+            () => addMilestone({ title: f.title, description: f.description, dueDate: f.dueDate, projectId: pid, done: false }),
+            () => {
+              setF({ title: "", description: "", dueDate: "", projectId: projectId ?? "" });
+              onClose();
+            },
+          );
         }}
       >
         <Field label="Title">
@@ -133,7 +138,7 @@ function MilestoneModal({ open, onClose, projectId }: { open: boolean; onClose: 
           <Button type="button" variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary">
+          <Button type="submit" variant="primary" disabled={busy}>
             Add milestone
           </Button>
         </div>

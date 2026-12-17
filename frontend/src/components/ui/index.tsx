@@ -1,9 +1,10 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useEffect, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import type { Member } from "@/lib/types";
 import { cn, initials } from "@/lib/utils";
+import { useUI } from "@/store/useUI";
 
 /* ---------------- Button ---------------- */
 type Variant = "primary" | "secondary" | "ghost" | "danger";
@@ -29,6 +30,23 @@ export function Button({
       )}
     />
   );
+}
+
+/**
+ * Sends a form once, even on a double click, and calls `onDone` if it worked.
+ * The action resolves to something falsy when the server refused; the form then stays open.
+ */
+export function useSubmit() {
+  const [busy, setBusy] = useState(false);
+  const submit = async <T,>(action: () => Promise<T>, onDone: (result: NonNullable<T>) => void) => {
+    if (busy) return;
+    setBusy(true);
+    useUI.getState().notify(null); // the last attempt's error
+    const result = await action();
+    setBusy(false);
+    if (result) onDone(result);
+  };
+  return { busy, submit };
 }
 
 /* ---------------- Form fields ---------------- */
@@ -182,7 +200,11 @@ export function Modal({
           </Button>
         </div>
         <div className="scroll-thin overflow-y-auto px-4 py-4">{children}</div>
-        {footer && <div className="pb-safe flex justify-end gap-2 border-t border-line px-4 py-3">{footer}</div>}
+        {footer && (
+          <div className="pb-safe border-t border-line">
+            <div className="flex justify-end gap-2 px-4 py-3">{footer}</div>
+          </div>
+        )}
       </div>
     </div>
   );

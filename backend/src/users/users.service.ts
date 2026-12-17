@@ -1,63 +1,261 @@
-import { Injectable, ConflictException,NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import * as bcrypt from 'bcrypt';
+import { randomBytes } from 'node:crypto';
+import { EntityManager, Repository, type FindOptionsWhere } from 'typeorm';
+import { isManager, type AuthUser } from '../common/auth-user.js';
+import { defined } from '../common/utils.js';
+import { Organization } from '../organizations/entities/organization.entity.js';
+import { PLANS, atLimit } from '../organizations/plans.js';
+import { Project } from '../projects/entities/project.entity.js';
+import type { CreateUserDto } from './dto/create-user.dto.js';
+import type {
+  ChangePasswordDto,
+  UpdateMeDto,
+  UpdateUserDto,
+} from './dto/update-user.dto.js';
 import { User } from './entities/user.entity.js';
 import { Role } from './enums/role.enum.js';
-import * as bcrypt from 'bcrypt';
+
+type NewUser = CreateUserDto & { orgId: string | null };
+
+const HASH_ROUNDS = 10;
+
+/** A user without the password hash. Contact details only go to managers and the person themselves. */
+export function toUser(user: User, viewer: AuthUser) {
+  const { id, orgId, name, role, title, color, capacityHours } = user;
+  const basic = { id, orgId, name, role, title, color, capacityHours };
+  if (!isManager(viewer) && viewer.userId !== id) return basic;
+  const { email, phone, isActive, createdAt } = user;
+  return { ...basic, email, phone, isActive, createdAt };
+}
 
 @Injectable()
 export class UsersService {
-    constructor(
-        @InjectRepository(User)
-        private readonly userRepository: Repository<User>
-    ){}
-    // find user by email
-    async findByEmail(email: string): Promise<User | null> {
-        return this.userRepository.findOne({where:{email}});
-    }
-    
-    // find user by id
-    async findById(id: string): Promise<User | null> {
-        const user = await this.userRepository.findOne({where:{id}});
+  constructor(
+    @InjectRepository(User)
+    private readonly userRepository: Repository<User>,
+  ) {}
 
-        if (!user) {
-            throw new NotFoundException(`User with ID ${id} not found`);
-        }
-        return user;
-    }
-    // find all users
-    async findAll(): Promise<User[]>{
-        return this.userRepository.find({order:{createdAt:'DESC'}});
-    }
+  // ---------- for sign-in ----------
 
-    async findByEmailWithPassword(email: string): Promise<User | null> {
-  return this.userRepository
-    .createQueryBuilder('user')
-    .addSelect('user.password')
-    .where('user.email = :email', { email })
-    .getOne();
+  async findByEmail(email: string): Promise<User | null> {
+    return this.byEmail(this.userRepository.manager, email).getOne();
+  }
+
+  async findByEmailWithPassword(email: string): Promise<User | null> {
+    return this.byEmail(this.userRepository.manager, email)
+      .addSelect('user.password')
+      .leftJoinAndSelect('user.organization', 'organization')
+      .getOne();
+  }
+
+  /** The user behind a token, with their organization. */
+  async findForSession(id: string): Promise<User | null> {
+    return this.userRepository.findOne({
+      where: { id },
+      relations: { organization: true },
+    });
+  }
+
+  async organizationExists(id: string): Promise<boolean> {
+    return this.userRepository.manager.existsBy(Organization, { id });
+  }
+
+  // ---------- members ----------
+
+  /** The organization's members, or everyone for a super admin who hasn't opened one. */
+  async findAll(user: AuthUser, role?: Role) {
+    const where: FindOptionsWhere<User> = {
+      ...(user.orgId ? { orgId: user.orgId } : {}),
+      ...(role ? { role } : {}),
+    };
+    const users = await this.userRepository.find({
+      where,
+      order: { createdAt: 'ASC', name: 'ASC' },
+    });
+    return users.map((u) => toUser(u, user));
+  }
+
+  async findOne(user: AuthUser, id: string) {
+    return toUser(await this.load(user, id), user);
+  }
+
+  async me(user: AuthUser) {
+    const me = await this.userRepository.findOneByOrFail({ id: user.userId });
+    return { ...toUser(me, user), preferences: me.preferences };
+  }
+
+  async create(user: AuthUser, dto: CreateUserDto) {
+    const isPlatform = user.role === Role.SUPER_ADMIN && !user.orgId;
+    const role = dto.role ?? Role.STAFF;
+    if (isPlatform && role !== Role.SUPER_ADMIN) {
+      throw new BadRequestException(
+        'Open an organization (X-Org-Id) to add its members',
+      );
+    }
+    if (!isPlatform && role === Role.SUPER_ADMIN) {
+      throw new ForbiddenException(
+        'Super admins belong to the platform, not to an organization',
+      );
+    }
+    const created = await this.userRepository.manager.transaction((em) =>
+      this.insert(em, { ...dto, role, orgId: user.orgId }),
+    );
+    return { ...created, user: toUser(created.user, user) };
+  }
+
+  /** Adds a user inside a transaction, within the organization's plan. Not for controllers: it checks no permissions. */
+  async insert(em: EntityManager, data: NewUser) {
+    if (data.orgId) await this.assertSeat(em, data.orgId);
+    await this.assertEmailFree(em, data.email);
+    const temporaryPassword = data.password ? undefined : newPassword();
+    const password = await bcrypt.hash(
+      data.password ?? temporaryPassword!,
+      HASH_ROUNDS,
+    );
+    const { id } = await em.save(em.create(User, { ...data, password }));
+    return { user: await em.findOneByOrFail(User, { id }), temporaryPassword };
+  }
+
+  async update(user: AuthUser, id: string, dto: UpdateUserDto) {
+    const target = await this.load(user, id);
+    const changes = defined(dto);
+    const self = id === user.userId;
+    if (self && changes.role && changes.role !== target.role) {
+      throw new ForbiddenException("You can't change your own role");
+    }
+    if (self && changes.isActive === false) {
+      throw new ForbiddenException("You can't deactivate yourself");
+    }
+    if (
+      changes.role &&
+      (changes.role === Role.SUPER_ADMIN) !== (target.orgId === null)
+    ) {
+      throw new BadRequestException(
+        "A super admin can't belong to an organization",
+      );
+    }
+    if (changes.role === Role.STAFF) await this.assertManagesNothing(id);
+    if (changes.email) {
+      await this.assertEmailFree(
+        this.userRepository.manager,
+        changes.email,
+        id,
+      );
+    }
+    if (Object.keys(changes).length) {
+      await this.userRepository.update({ id }, changes);
+    }
+    return this.findOne(user, id);
+  }
+
+  async updateMe(user: AuthUser, dto: UpdateMeDto) {
+    const { preferences, ...changes } = defined(dto);
+    const me = await this.userRepository.findOneByOrFail({ id: user.userId });
+    await this.userRepository.save({
+      ...me,
+      ...changes,
+      preferences: { ...me.preferences, ...defined(preferences ?? {}) },
+    });
+    return this.me(user);
+  }
+
+  async remove(user: AuthUser, id: string) {
+    if (id === user.userId) {
+      throw new ForbiddenException("You can't remove yourself");
+    }
+    await this.load(user, id);
+    await this.assertManagesNothing(id);
+    // Their tasks become unassigned; comments and hours stay without a name
+    await this.userRepository.delete({ id });
+  }
+
+  // ---------- passwords ----------
+
+  async changePassword(user: AuthUser, dto: ChangePasswordDto) {
+    const me = await this.findByEmailWithPassword(user.email);
+    if (!me || !(await bcrypt.compare(dto.currentPassword, me.password))) {
+      throw new BadRequestException('The current password is wrong');
+    }
+    await this.setPassword(me.id, dto.newPassword);
+  }
+
+  /** Gives a member a new temporary password, to pass on to them. */
+  async resetPassword(user: AuthUser, id: string) {
+    await this.load(user, id);
+    const temporaryPassword = newPassword();
+    await this.setPassword(id, temporaryPassword);
+    return { temporaryPassword };
+  }
+
+  private async setPassword(id: string, password: string) {
+    await this.userRepository.update(
+      { id },
+      { password: await bcrypt.hash(password, HASH_ROUNDS) },
+    );
+  }
+
+  // ---------- checks ----------
+
+  /** A user the viewer may see. Other organizations' people don't exist for them. */
+  private async load(user: AuthUser, id: string): Promise<User> {
+    const target = await this.userRepository.findOneBy({
+      id,
+      ...(user.orgId ? { orgId: user.orgId } : {}),
+    });
+    if (!target) throw new NotFoundException('User not found');
+    return target;
+  }
+
+  private byEmail(em: EntityManager, email: string) {
+    return em
+      .createQueryBuilder(User, 'user')
+      .where('LOWER(user.email) = :email', { email: email.toLowerCase() });
+  }
+
+  private async assertEmailFree(
+    em: EntityManager,
+    email: string,
+    exceptId?: string,
+  ) {
+    const existing = await this.byEmail(em, email).getOne();
+    if (existing && existing.id !== exceptId) {
+      throw new ConflictException('This email already has an account');
+    }
+  }
+
+  private async assertSeat(em: EntityManager, orgId: string) {
+    // Locked, so two people added at once can't both take the last seat
+    const org = await em.findOneOrFail(Organization, {
+      where: { id: orgId },
+      lock: { mode: 'pessimistic_write' },
+    });
+    const { label, seats } = PLANS[org.plan];
+    if (atLimit(await em.countBy(User, { orgId }), seats)) {
+      throw new ConflictException(
+        `The ${label} plan allows ${seats} members. Upgrade it to add more.`,
+      );
+    }
+  }
+
+  private async assertManagesNothing(id: string) {
+    const projects = await this.userRepository.manager.findBy(Project, {
+      ownerId: id,
+    });
+    if (projects.length) {
+      const names = projects.map((p) => p.name).join(', ');
+      throw new ConflictException(
+        `Choose another project manager first for: ${names}`,
+      );
+    }
+  }
 }
 
-    // create user
-    async create(data:{
-        email: string;
-        name: string;
-        phone: string;
-        password: string;
-        role?: Role;
-    }): Promise<User>{
-        const existing = await this.findByEmail(data.email);
-        if(existing){
-            throw new ConflictException(`User with email ${data.email} already exists`);
-        }
-        const hashedPassword = await bcrypt.hash(data.password, 10);
-        const user = this.userRepository.create({
-            email: data.email,
-            name: data.name,
-            phone: data.phone,
-            password: hashedPassword,
-            role: data.role ?? Role.STAFF,
-        });
-        return this.userRepository.save(user);  
-    }
-}
+const newPassword = () => randomBytes(9).toString('base64url');

@@ -3,7 +3,7 @@
 import { addWeeks, eachDayOfInterval, endOfWeek, format, isSameDay, startOfWeek } from "date-fns";
 import { ChevronLeft, ChevronRight, Play, Plus, Square, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { Avatar, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Stat } from "@/components/ui";
+import { Avatar, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Stat, useSubmit } from "@/components/ui";
 import { cn, fmtDate, toISODate } from "@/lib/utils";
 import { usePermissions } from "@/store/useAuth";
 import { taskKeyOf, useStore } from "@/store/useStore";
@@ -210,6 +210,7 @@ function LogTimeModal({ onClose }: { onClose: () => void }) {
   const s = useStore();
   const { canManage, canWorkOn } = usePermissions();
   const tasks = s.tasks.filter(canWorkOn);
+  const { busy, submit } = useSubmit();
   const [f, setF] = useState({ taskId: (tasks.find((t) => t.status !== "done") ?? tasks[0])?.id ?? "", date: toISODate(new Date()), hours: "", note: "", billable: true, memberId: (s.members.find((m) => m.id === s.settings.currentUserId) ?? s.members[0])?.id ?? "" });
   return (
     <Modal open onClose={onClose} title="Log time">
@@ -218,8 +219,7 @@ function LogTimeModal({ onClose }: { onClose: () => void }) {
         onSubmit={(e) => {
           e.preventDefault();
           if (!f.taskId || !(Number(f.hours) > 0)) return;
-          s.addTimeEntry({ ...f, hours: Number(f.hours) });
-          onClose();
+          void submit(() => s.addTimeEntry({ ...f, hours: Number(f.hours) }), onClose);
         }}
       >
         <Field label="Task" className="col-span-2">
@@ -235,7 +235,7 @@ function LogTimeModal({ onClose }: { onClose: () => void }) {
           <Input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
         </Field>
         <Field label="Hours">
-          <Input autoFocus type="number" min={0.25} step={0.25} required value={f.hours} onChange={(e) => setF({ ...f, hours: e.target.value })} />
+          <Input autoFocus type="number" min={0.25} max={24} step={0.25} required value={f.hours} onChange={(e) => setF({ ...f, hours: e.target.value })} />
         </Field>
         <Field label="Member">
           <Select disabled={!canManage} value={f.memberId} onChange={(e) => setF({ ...f, memberId: e.target.value })}>
@@ -257,7 +257,7 @@ function LogTimeModal({ onClose }: { onClose: () => void }) {
           <Button type="button" variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary">
+          <Button type="submit" variant="primary" disabled={busy}>
             Log time
           </Button>
         </div>

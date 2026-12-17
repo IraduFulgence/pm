@@ -1,25 +1,22 @@
-import type { Member, Role } from "./types";
+import { api } from "./api";
+import type { Role } from "./types";
 
-/** Same shape as the backend's `POST /auth/login` response. */
+/** The answer to `POST /auth/login`. */
 export interface LoginResponse {
   accessToken: string;
-  user: { id: string; email: string; name: string; role: Role };
+  user: { id: string; orgId: string | null; email: string; name: string; role: Role };
 }
 
-/** Every mock account uses this password. */
+export const loginRequest = (email: string, password: string) => api.post<LoginResponse>("/auth/login", { email, password });
+
+/** Accounts from the backend's `npm run seed:demo`. The login page offers them during development only. */
 export const DEMO_PASSWORD = "password123";
-
-/**
- * MOCK sign-in: checks the email against workspace members and accepts one shared password.
- * To connect the real API, replace the body with a `POST /auth/login` request and return its JSON.
- */
-export async function loginRequest(email: string, password: string, members: Member[]): Promise<LoginResponse> {
-  await new Promise((resolve) => setTimeout(resolve, 400));
-  const wanted = email.trim().toLowerCase();
-  const member = wanted ? members.find((m) => m.email.trim().toLowerCase() === wanted) : undefined;
-  if (!member || password !== DEMO_PASSWORD) throw new Error("Invalid email or password.");
-  return {
-    accessToken: `mock-token-${member.id}`,
-    user: { id: member.id, email: member.email, name: member.name, role: member.role },
-  };
-}
+export const DEMO_ACCOUNTS: { email: string; role: Role; place: string }[] =
+  process.env.NODE_ENV === "development"
+    ? [
+        { email: "super@pmk.dev", role: "super_admin", place: "All organizations" },
+        { email: "amina@pmk.dev", role: "admin", place: "Brightline Digital" },
+        { email: "luka@pmk.dev", role: "project_manager", place: "Brightline Digital" },
+        { email: "sara@pmk.dev", role: "staff", place: "Brightline Digital" },
+      ]
+    : [];

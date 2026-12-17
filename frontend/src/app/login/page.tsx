@@ -4,12 +4,11 @@ import { eachDayOfInterval, endOfMonth, endOfWeek, format, isSameDay, isSameMont
 import { Eye, EyeOff } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { Avatar, Button, Field, Input, Spinner } from "@/components/ui";
-import { DEMO_PASSWORD } from "@/lib/auth";
+import { Button, Field, Input, Spinner } from "@/components/ui";
+import { DEMO_ACCOUNTS, DEMO_PASSWORD } from "@/lib/auth";
 import { cn } from "@/lib/utils";
-import { ROLES, canAccessRoute } from "@/lib/permissions";
+import { canAccessRoute, roleLabel } from "@/lib/permissions";
 import { useAuth, useCurrentUser, useOrg } from "@/store/useAuth";
-import { useWorkspace } from "@/store/useStore";
 
 /** The page the user was sent here from, limited to paths inside this app. */
 function nextPath() {
@@ -24,7 +23,6 @@ export default function LoginPage() {
   const user = useCurrentUser();
   const login = useAuth((s) => s.login);
   const org = useOrg();
-  const { members, organizations } = useWorkspace();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
@@ -43,6 +41,7 @@ export default function LoginPage() {
     setError("");
     try {
       await login(mail, pass);
+      setBusy(false);
     } catch (e) {
       setError((e as Error).message);
       setBusy(false);
@@ -55,12 +54,6 @@ export default function LoginPage() {
   };
 
   if (user) return <Spinner />;
-
-  const demo = ROLES.flatMap((role) => {
-    const member = members.find((m) => m.role === role.id && m.email);
-    const org = organizations.find((o) => o.id === member?.orgId);
-    return member ? [{ role, member, org }] : [];
-  });
 
   return (
     <main className="flex min-h-dvh items-center justify-center p-4 sm:p-6">
@@ -108,30 +101,26 @@ export default function LoginPage() {
             </Button>
           </form>
 
-          {demo.length > 0 && (
+          {DEMO_ACCOUNTS.length > 0 && (
             <section className="mt-8 border-t border-line pt-5" aria-labelledby="demo-heading">
               <h2 id="demo-heading" className="text-xs font-medium text-muted">
                 Or try a demo account (password <code className="font-mono text-fg">{DEMO_PASSWORD}</code>)
               </h2>
               <div className="mt-3 grid grid-cols-2 gap-2">
-                {demo.map(({ role, member, org }) => (
+                {DEMO_ACCOUNTS.map((a) => (
                   <button
-                    key={role.id}
+                    key={a.email}
                     type="button"
                     disabled={busy}
-                    title={role.summary}
                     onClick={() => {
-                      setEmail(member.email);
+                      setEmail(a.email);
                       setPassword(DEMO_PASSWORD);
-                      void signIn(member.email, DEMO_PASSWORD);
+                      void signIn(a.email, DEMO_PASSWORD);
                     }}
-                    className="flex min-h-11 items-center gap-2.5 rounded-lg border border-line px-2.5 py-2 text-left hover:border-accent/50 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
+                    className="min-h-11 rounded-lg border border-line px-3 py-2 text-left hover:border-accent/50 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
                   >
-                    <Avatar member={member} size={26} />
-                    <span className="min-w-0">
-                      <span className="block text-sm leading-tight font-medium">{role.label}</span>
-                      <span className="block truncate text-xs text-muted">{org?.name ?? "All organizations"}</span>
-                    </span>
+                    <span className="block text-sm leading-tight font-medium">{roleLabel(a.role)}</span>
+                    <span className="block truncate text-xs text-muted">{a.place}</span>
                   </button>
                 ))}
               </div>

@@ -2,7 +2,7 @@
 
 import { Check, Lock, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { Avatar, Badge, Button, Empty, Field, Input, Modal, Progress } from "@/components/ui";
+import { Avatar, Badge, Button, Empty, Field, Input, Modal, Progress, useSubmit } from "@/components/ui";
 import { blockingPhase, phasesOf } from "@/lib/methodology";
 import type { Phase } from "@/lib/types";
 import { cn, daysUntil, fmtDate, pct, statusDot, statusLabel, toISODate } from "@/lib/utils";
@@ -132,6 +132,7 @@ export function Phases({ projectId }: { projectId: string }) {
 
 function PhaseModal({ projectId, phase, after, onClose }: { projectId: string; phase?: Phase; after?: string; onClose: () => void }) {
   const { addPhase, updatePhase } = useStore();
+  const { busy, submit } = useSubmit();
   const start = after ?? toISODate(new Date());
   const [f, setF] = useState({ name: phase?.name ?? "", deliverable: phase?.deliverable ?? "", startDate: phase?.startDate ?? start, dueDate: phase?.dueDate ?? start });
   return (
@@ -140,9 +141,7 @@ function PhaseModal({ projectId, phase, after, onClose }: { projectId: string; p
         className="grid grid-cols-2 gap-3"
         onSubmit={(e) => {
           e.preventDefault();
-          if (phase) updatePhase(phase.id, f);
-          else addPhase({ ...f, projectId });
-          onClose();
+          void submit(() => (phase ? updatePhase(phase.id, f) : addPhase({ ...f, projectId })), onClose);
         }}
       >
         <Field label="Name" className="col-span-2">
@@ -161,7 +160,7 @@ function PhaseModal({ projectId, phase, after, onClose }: { projectId: string; p
           <Button type="button" variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary">
+          <Button type="submit" variant="primary" disabled={busy}>
             {phase ? "Save changes" : "Add phase"}
           </Button>
         </div>

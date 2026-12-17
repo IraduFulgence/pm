@@ -1,37 +1,53 @@
 "use client";
 
-import { ArrowRight, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowRight, KeyRound, Pencil, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
-import { Avatar, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Progress, Select, Stat } from "@/components/ui";
-import { DEMO_PASSWORD } from "@/lib/auth";
-import { PLANS, planOf, usageLabel } from "@/lib/plans";
+import { useEffect, useState, type FormEvent } from "react";
+import { Avatar, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Progress, Select, Stat, useSubmit } from "@/components/ui";
+import { TemporaryPassword } from "@/components/ui/TemporaryPassword";
+import { PLANS, usageLabel } from "@/lib/plans";
 import type { Organization, PlanId } from "@/lib/types";
 import { CURRENCIES, fmtDate, pct } from "@/lib/utils";
-import { usePermissions } from "@/store/useAuth";
-import { emailTaken, useWorkspace } from "@/store/useStore";
+import { useAuth, usePermissions } from "@/store/useAuth";
+import { useStore } from "@/store/useStore";
+import { useUI } from "@/store/useUI";
 
 const planSummary = (id: PlanId) => {
-  const p = planOf(id);
+  const p = PLANS.find((x) => x.id === id)!;
   return `${p.seats ?? "Unlimited"} members, ${p.projects ?? "unlimited"} projects`;
 };
 
+interface Login {
+  name: string;
+  email: string;
+  password: string;
+}
+
 /** Super admin console: every organization renting a space on the platform. */
 export default function OrganizationsPage() {
-  const s = useWorkspace();
+  const s = useStore();
+  const { organizations, superAdmins } = s.platform;
+  const openOrganization = useAuth((a) => a.openOrganization);
   const { user } = usePermissions();
   const router = useRouter();
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<Organization | "new" | null>(null);
   const [addingAdmin, setAddingAdmin] = useState(false);
 
-  const customers = s.members.filter((m) => m.orgId);
-  const superAdmins = s.members.filter((m) => m.role === "super_admin");
-  const shown = s.organizations.filter((o) => o.name.toLowerCase().includes(q.trim().toLowerCase())).sort((a, b) => a.name.localeCompare(b.name));
+  const [opening, setOpening] = useState(false);
+  const [newLogin, setNewLogin] = useState<Login | null>(null);
+  const { loadPlatform } = s;
 
-  const open = (o: Organization) => {
-    s.openOrganization(o.id);
-    router.push("/");
+  // Also covers coming here while an organization is open
+  useEffect(() => void loadPlatform().catch((e: Error) => useUI.getState().notify(e.message)), [loadPlatform]);
+
+  const total = (key: "members" | "projects") => organizations.reduce((sum, o) => sum + o.usage[key], 0);
+  const shown = organizations.filter((o) => o.name.toLowerCase().includes(q.trim().toLowerCase())).sort((a, b) => a.name.localeCompare(b.name));
+
+  const open = async (o: Organization) => {
+    setOpening(true);
+    if (await openOrganization(o.id)) router.push("/");
+    else setOpening(false);
   };
   const toggleStatus = (o: Organization) => {
     if (o.status === "suspended") s.updateOrganization(o.id, { status: "active" });
@@ -50,10 +66,10 @@ export default function OrganizationsPage() {
         }
       />
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Organizations" value={s.organizations.length} />
-        <Stat label="Suspended" value={s.organizations.filter((o) => o.status === "suspended").length} />
-        <Stat label="Members" value={customers.length} hint="across all organizations" />
-        <Stat label="Projects" value={s.projects.length} hint="across all organizations" />
+        <Stat label="Organizations" value={organizations.length} />
+        <Stat label="Suspended" value={organizations.filter((o) => o.status === "suspended").length} />
+        <Stat label="Members" value={total("members")} hint="across all organizations" />
+        <Stat label="Projects" value={total("projects")} hint="across all organizations" />
       </div>
 
       <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find an organization" aria-label="Find an organization" className="mb-4 sm:max-w-xs" />
@@ -61,10 +77,7 @@ export default function OrganizationsPage() {
       {!shown.length && <Empty title={q ? `No organization matches “${q}”` : "No organizations yet"} hint={q ? undefined : "Create one to give a customer their own space."} />}
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {shown.map((o) => {
-          const plan = planOf(o.plan);
-          const members = s.members.filter((m) => m.orgId === o.id);
-          const projects = s.projects.filter((p) => p.orgId === o.id).length;
-          const admins = members.filter((m) => m.role === "admin");
+          const { admins, limits, usage } = o;
           return (
             <Card key={o.id} className="flex flex-col p-4">
               <div className="flex items-start gap-2">
@@ -72,21 +85,21 @@ export default function OrganizationsPage() {
                   <h2 className="truncate font-semibold">{o.name}</h2>
                   <p className="text-xs text-muted">Since {fmtDate(o.createdAt, "MMM d, yyyy")}</p>
                 </div>
-                <Badge className="bg-surface-2 text-muted">{plan.label}</Badge>
+                <Badge className="bg-surface-2 text-muted">{limits.label}</Badge>
                 <Badge className={o.status === "active" ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400" : "bg-rose-500/15 text-rose-600 dark:text-rose-400"}>
                   {o.status === "active" ? "Active" : "Suspended"}
                 </Badge>
               </div>
               <dl className="mt-4 space-y-3 text-sm">
-                <Usage label="Members" used={members.length} limit={plan.seats} />
-                <Usage label="Projects" used={projects} limit={plan.projects} />
+                <Usage label="Members" used={usage.members} limit={limits.seats} />
+                <Usage label="Projects" used={usage.projects} limit={limits.projects} />
                 <div className="flex justify-between gap-3">
                   <dt className="text-muted">Admin</dt>
                   <dd className="truncate">{admins.length ? admins.map((a) => a.name).join(", ") : "None"}</dd>
                 </div>
               </dl>
               <div className="mt-4 flex items-center gap-1 border-t border-line pt-3">
-                <Button size="sm" onClick={() => open(o)}>
+                <Button size="sm" disabled={opening} onClick={() => open(o)}>
                   Open workspace <ArrowRight size={14} />
                 </Button>
                 <Button size="sm" variant="ghost" className="ml-auto" onClick={() => toggleStatus(o)}>
@@ -122,6 +135,20 @@ export default function OrganizationsPage() {
                 <p className="truncate text-xs text-muted">{m.email}</p>
               </div>
               {m.id !== user?.id && (
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  aria-label={`New password for ${m.name}`}
+                  onClick={async () => {
+                    if (!confirm(`Give ${m.name} a new temporary password? The current one stops working.`)) return;
+                    const password = await s.resetPassword(m.id);
+                    if (password) setNewLogin({ name: m.name, email: m.email!, password });
+                  }}
+                >
+                  <KeyRound size={14} />
+                </Button>
+              )}
+              {m.id !== user?.id && (
                 <Button size="icon" variant="ghost" aria-label={`Remove ${m.name}`} onClick={() => confirm(`Remove ${m.name} as a super admin?`) && s.deleteMember(m.id)}>
                   <Trash2 size={14} />
                 </Button>
@@ -131,15 +158,9 @@ export default function OrganizationsPage() {
         </ul>
       </Card>
 
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-3 text-sm text-muted">
-        <p>This is a demo platform stored in your browser.</p>
-        <Button variant="ghost" size="sm" onClick={() => confirm("Replace every organization with fresh demo data? This can't be undone.") && s.resetDemo()}>
-          <RotateCcw size={14} /> Reset demo platform
-        </Button>
-      </div>
-
-      {editing && <OrganizationModal org={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} />}
-      {addingAdmin && <SuperAdminModal onClose={() => setAddingAdmin(false)} />}
+      {editing && <OrganizationModal org={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} onAdded={setNewLogin} />}
+      {addingAdmin && <SuperAdminModal onClose={() => setAddingAdmin(false)} onAdded={setNewLogin} />}
+      {newLogin && <TemporaryPassword {...newLogin} onClose={() => setNewLogin(null)} />}
     </>
   );
 }
@@ -160,34 +181,30 @@ function Usage({ label, used, limit }: { label: string; used: number; limit: num
   );
 }
 
-function FormError({ children }: { children: string }) {
-  return children ? (
-    <p role="alert" className="text-sm text-rose-600 dark:text-rose-400 sm:col-span-2">
-      {children}
-    </p>
-  ) : null;
-}
-
-function OrganizationModal({ org, onClose }: { org?: Organization; onClose: () => void }) {
-  const { addOrganization, updateOrganization } = useWorkspace();
+function OrganizationModal({ org, onClose, onAdded }: { org?: Organization; onClose: () => void; onAdded: (login: Login) => void }) {
+  const { addOrganization, updateOrganization } = useStore();
+  const { busy, submit } = useSubmit();
   const [f, setF] = useState({ name: org?.name ?? "", plan: org?.plan ?? ("starter" as PlanId), currency: "EUR", adminName: "", adminEmail: "" });
-  const [error, setError] = useState("");
 
-  const submit = (e: FormEvent) => {
+  const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     const name = f.name.trim();
     if (!name) return;
-    if (org) updateOrganization(org.id, { name, plan: f.plan });
-    else {
-      if (emailTaken(f.adminEmail)) return setError("This email already has an account on the platform.");
-      addOrganization({ name, plan: f.plan, currency: f.currency, adminName: f.adminName.trim(), adminEmail: f.adminEmail.trim() });
-    }
-    onClose();
+    const admin = { name: f.adminName.trim(), email: f.adminEmail.trim() };
+    if (org) void submit(() => updateOrganization(org.id, { name, plan: f.plan }), onClose);
+    else
+      void submit(
+        () => addOrganization({ name, plan: f.plan, currency: f.currency, adminName: admin.name, adminEmail: admin.email }),
+        (password) => {
+          onClose();
+          onAdded({ ...admin, password });
+        },
+      );
   };
 
   return (
     <Modal open onClose={onClose} title={org ? "Edit organization" : "New organization"}>
-      <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
+      <form onSubmit={onSubmit} className="grid gap-3 sm:grid-cols-2">
         <Field label="Organization name" className="sm:col-span-2">
           <Input autoFocus required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
         </Field>
@@ -218,15 +235,14 @@ function OrganizationModal({ org, onClose }: { org?: Organization; onClose: () =
             <Field label="First admin's email">
               <Input type="email" required value={f.adminEmail} onChange={(e) => setF({ ...f, adminEmail: e.target.value })} />
             </Field>
-            <p className="text-xs text-muted sm:col-span-2">They can sign in right away with the demo password, {DEMO_PASSWORD}, and add the rest of the team.</p>
+            <p className="text-xs text-muted sm:col-span-2">You get a temporary password to pass on to them. They can then add the rest of the team.</p>
           </>
         )}
-        <FormError>{error}</FormError>
         <div className="flex justify-end gap-2 sm:col-span-2">
           <Button type="button" variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary">
+          <Button type="submit" variant="primary" disabled={busy}>
             {org ? "Save changes" : "Create organization"}
           </Button>
         </div>
@@ -235,19 +251,24 @@ function OrganizationModal({ org, onClose }: { org?: Organization; onClose: () =
   );
 }
 
-function SuperAdminModal({ onClose }: { onClose: () => void }) {
-  const addMember = useWorkspace((s) => s.addMember);
+function SuperAdminModal({ onClose, onAdded }: { onClose: () => void; onAdded: (login: Login) => void }) {
+  const addMember = useStore((s) => s.addMember);
+  const { busy, submit } = useSubmit();
   const [f, setF] = useState({ name: "", email: "" });
-  const [error, setError] = useState("");
   return (
     <Modal open onClose={onClose} title="Add super admin">
       <form
         className="grid gap-3"
         onSubmit={(e) => {
           e.preventDefault();
-          if (emailTaken(f.email)) return setError("This email already has an account on the platform.");
-          addMember({ orgId: null, name: f.name.trim(), email: f.email.trim(), role: "super_admin", title: "Platform", color: "#475569", capacityHours: 40 });
-          onClose();
+          const person = { name: f.name.trim(), email: f.email.trim() };
+          void submit(
+            () => addMember({ ...person, role: "super_admin", title: "Platform", color: "#475569", capacityHours: 40 }),
+            (password) => {
+              onClose();
+              onAdded({ ...person, password });
+            },
+          );
         }}
       >
         <Field label="Full name">
@@ -256,12 +277,11 @@ function SuperAdminModal({ onClose }: { onClose: () => void }) {
         <Field label="Email (used to sign in)">
           <Input type="email" required value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
         </Field>
-        <FormError>{error}</FormError>
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary">
+          <Button type="submit" variant="primary" disabled={busy}>
             Add super admin
           </Button>
         </div>

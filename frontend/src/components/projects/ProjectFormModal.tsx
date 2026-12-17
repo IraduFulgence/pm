@@ -3,7 +3,7 @@
 import { addDays } from "date-fns";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Button, Field, Input, Modal, Select, Textarea } from "@/components/ui";
+import { Button, Field, Input, Modal, Select, Textarea, useSubmit } from "@/components/ui";
 import { METHODOLOGIES, WIP_STATUSES, methodologyOf } from "@/lib/methodology";
 import type { Methodology, Project, ProjectStatus, TaskStatus } from "@/lib/types";
 import { isManager } from "@/lib/permissions";
@@ -60,7 +60,9 @@ function ProjectForm({ project, onDone }: { project?: Project; onDone: () => voi
       .toUpperCase()
       .slice(0, 4) || "PRJ";
 
-  const submit = (e: React.FormEvent) => {
+  const { busy, submit } = useSubmit();
+
+  const onSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.name.trim()) return;
     const data = {
@@ -70,16 +72,19 @@ function ProjectForm({ project, onDone }: { project?: Project; onDone: () => voi
       budget: Number(form.budget) || 0,
       memberIds: Array.from(new Set([form.ownerId, ...form.memberIds])),
     };
-    if (project) updateProject(project.id, data);
-    else {
-      const id = addProject(data);
-      router.push(`/projects/${id}`);
-    }
-    onDone();
+    if (project) void submit(() => updateProject(project.id, data), onDone);
+    else
+      void submit(
+        () => addProject(data),
+        (id) => {
+          router.push(`/projects/${id}`);
+          onDone();
+        },
+      );
   };
 
   return (
-    <form onSubmit={submit} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+    <form onSubmit={onSubmit} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <Field label="Project name" className="sm:col-span-2">
         <Input autoFocus required value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="e.g. Customer Portal" />
       </Field>
@@ -180,7 +185,7 @@ function ProjectForm({ project, onDone }: { project?: Project; onDone: () => voi
         <Button type="button" variant="ghost" onClick={onDone}>
           Cancel
         </Button>
-        <Button type="submit" variant="primary">
+        <Button type="submit" variant="primary" disabled={busy}>
           {project ? "Save changes" : "Create project"}
         </Button>
       </div>

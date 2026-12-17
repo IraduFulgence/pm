@@ -1,4 +1,5 @@
 import { NestFactory } from '@nestjs/core';
+import { DataSource } from 'typeorm';
 import { AppModule } from './app.module.js';
 import { UsersService } from './users/users.service.js';
 import { Role } from './users/enums/role.enum.js';
@@ -15,17 +16,19 @@ async function bootstrap() {
   if (existing) {
     console.log(`Super admin already exists: ${email}`);
   } else {
-    await usersService.create({
-      email,
-      password,
-      name,
-      phone: '0000000000',
-      role: Role.SUPER_ADMIN,
-    });
+    await app.get(DataSource).transaction((em) =>
+      usersService.insert(em, {
+        email,
+        password,
+        name,
+        role: Role.SUPER_ADMIN,
+        orgId: null,
+      }),
+    );
     console.log(`Super admin created: ${email}`);
   }
 
   await app.close();
 }
 
-bootstrap();
+void bootstrap();

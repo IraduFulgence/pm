@@ -7,6 +7,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { Button, Empty, Spinner } from "@/components/ui";
 import { canAccessRoute, isSuperAdmin, roleLabel } from "@/lib/permissions";
 import { useAuth, useCurrentUser, useOrg } from "@/store/useAuth";
+import { useStore } from "@/store/useStore";
 
 /** Shows the app only to signed-in users, and each page only to roles that may open it. */
 export function AuthGate({ children }: { children: ReactNode }) {
@@ -14,13 +15,17 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const router = useRouter();
   const user = useCurrentUser();
   const org = useOrg();
+  const session = useAuth((s) => s.session);
+  const problem = useAuth((s) => s.problem);
+  const load = useAuth((s) => s.load);
+  const suspended = useStore((s) => s.suspended);
   const signedOut = useAuth((s) => s.signedOut);
   const logout = useAuth((s) => s.logout);
   const isLogin = pathname === "/login";
   const allowed = canAccessRoute(user, pathname, !!org);
 
   let redirect: string | null = null;
-  if (!user && !isLogin) redirect = signedOut || pathname === "/" ? "/login" : `/login?next=${encodeURIComponent(pathname)}`;
+  if (!session && !isLogin) redirect = signedOut || pathname === "/" ? "/login" : `/login?next=${encodeURIComponent(pathname)}`;
   // A super admin starts at the platform level and opens an organization from there
   else if (isSuperAdmin(user) && !isLogin && !org && !allowed) redirect = "/organizations";
 
@@ -29,9 +34,25 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }, [redirect, router]);
 
   if (isLogin) return <>{children}</>;
-  if (!user || redirect) return <Spinner />;
+  if (session && problem)
+    return (
+      <main className="flex min-h-dvh items-center justify-center p-4">
+        <Empty
+          title="Your workspace couldn't be loaded"
+          hint={problem}
+          action={
+            <div className="flex gap-2">
+              <Button variant="primary" onClick={load}>
+                Try again
+              </Button>
+              <Button onClick={logout}>Sign out</Button>
+            </div>
+          }
+        />
+      </main>
+    );
 
-  if (!isSuperAdmin(user) && org?.status !== "active") {
+  if (suspended) {
     return (
       <main className="flex min-h-dvh items-center justify-center p-4">
         <Empty
@@ -42,6 +63,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
       </main>
     );
   }
+
+  if (!user || redirect) return <Spinner />;
 
   return (
     <AppShell>

@@ -1,0 +1,93 @@
+# PMK API
+
+All paths start with `/api`. Requests and responses are JSON. Field names match the frontend's types in `frontend/src/lib/types.ts`.
+
+- **Sign in** with `POST /auth/login` and send the token as `Authorization: Bearer <token>`.
+- **Organizations:** you only ever see your own. A super admin opens one by adding the header `X-Org-Id: <organization id>`.
+- **Dates** are `yyyy-MM-dd`; timestamps are ISO 8601. `PATCH` changes only the fields you send.
+
+| Status | Meaning |
+| --- | --- |
+| 400 | The input is wrong. `message` lists the problems. |
+| 401 | Not signed in, or the account was removed or disabled. |
+| 403 | Your role doesn't allow this, or your organization is suspended. |
+| 404 | It doesn't exist, or you may not see it. |
+| 409 | A rule forbids it now: plan limit, email in use, locked phase, sprint already active. `message` says which and can be shown to the user. |
+
+Who may call what: **everyone** signed in, **managers** (project managers, admins, super admins), **admins** (admins, super admins) or **super admins**. Project managers and staff only reach projects they are on.
+
+## Sign-in and people
+
+| Request | Who | What |
+| --- | --- | --- |
+| `POST /auth/login` | anyone | `{ email, password }` → `{ accessToken, user }` |
+| `GET /users/me` | everyone | Your account and preferences |
+| `PATCH /users/me` | everyone | `name, phone, title, color, preferences { theme, dashboardWidgets, hiddenWidgets }` |
+| `POST /users/me/password` | everyone | `{ currentPassword, newPassword }` |
+| `GET /users?role=` | everyone | Colleagues. Staff get no contact details. Without an open organization, a super admin gets everyone. |
+| `GET /users/:id` | admins | One person |
+| `POST /users` | admins | `name, email` and optionally `role, title, color, capacityHours, phone, password`. Without a password the answer has a `temporaryPassword`, shown once. |
+| `PATCH /users/:id` | admins | The same fields except the password, plus `isActive` |
+| `POST /users/:id/reset-password` | admins | New `temporaryPassword` |
+| `DELETE /users/:id` | admins | 409 while the person manages a project |
+
+## Organizations
+
+| Request | Who | What |
+| --- | --- | --- |
+| `GET /organizations` | super admins | All, with plan limits, usage and admins |
+| `POST /organizations` | super admins | `name, plan, currency?, adminName, adminEmail` → also the first admin's `temporaryPassword` |
+| `GET /organizations/:id` | super admins | One organization |
+| `PATCH /organizations/:id` | super admins | `name, plan, status` (`active` or `suspended`) |
+| `GET /organizations/current` | everyone | The open organization |
+| `PATCH /organizations/current` | admins | `name, currency, weekStartsOn` |
+| `GET /workspace` | everyone | Everything the frontend needs after sign-in, in one request |
+| `DELETE /workspace/projects` | admins | "Start empty": deletes all projects, keeps members |
+
+## Projects and tasks
+
+| Request | Who | What |
+| --- | --- | --- |
+| `GET /projects`, `GET /projects/:id` | everyone | `budget` is null for staff |
+| `POST /projects` | admins | `name, methodology, startDate, dueDate, ownerId` and optionally `key, description, color, status, wipLimits, memberIds, budget`. Waterfall and hybrid projects get the standard phases. |
+| `PATCH /projects/:id` | managers | Only admins may change `ownerId`, the project manager |
+| `DELETE /projects/:id` | admins | With everything in it |
+| `GET /tasks` | everyone | Filters: `projectId, sprintId, phaseId, assigneeId, status, priority, q` |
+| `GET /tasks/:id` | everyone | With subtasks and comments |
+| `POST /tasks` | managers | `projectId, title` and any other task field |
+| `PATCH /tasks/:id` | everyone | Staff: only `status`, only on their own tasks |
+| `POST /tasks/:id/move` | everyone | Drag and drop: `{ status, prevId, nextId }`, the neighbors above and below |
+| `DELETE /tasks/:id` | managers | |
+| `POST /tasks/:id/subtasks` | everyone | `{ title }`. Own tasks only for staff, as for the next three. All four answer with the whole task. |
+| `PATCH /tasks/:id/subtasks/:subtaskId` | everyone | `{ title, done }` |
+| `DELETE /tasks/:id/subtasks/:subtaskId` | everyone | |
+| `POST /tasks/:id/comments` | everyone | `{ body }` |
+
+## Sprints, phases and milestones
+
+Lists take `?projectId=`. Everyone can read them; managers change them.
+
+| Request | What |
+| --- | --- |
+| `GET`, `POST /sprints`, `PATCH`, `DELETE /sprints/:id` | `projectId, name, goal, startDate, endDate`. Only planned sprints can be deleted. |
+| `POST /sprints/:id/start` | One active sprint per project. Starting early moves the dates forward. |
+| `POST /sprints/:id/complete` | `{ moveTo }`: a planned sprint for unfinished tasks, or null for the backlog |
+| `GET`, `POST /phases`, `PATCH`, `DELETE /phases/:id` | `projectId, name, deliverable, startDate, dueDate` |
+| `POST /phases/:id/approve` | Needs every task done and all earlier phases approved |
+| `POST /phases/:id/reopen` | Until a later phase has begun |
+| `GET`, `POST /milestones`, `PATCH`, `DELETE /milestones/:id` | `projectId, title, description, dueDate, done` |
+
+## Time, budget, risks and activity
+
+| Request | Who | What |
+| --- | --- | --- |
+| `GET /time-entries` | everyone | Filters: `projectId, memberId, from, to` |
+| `POST /time-entries` | everyone | `taskId, date, hours, note?, billable?, memberId?`. Only managers log for others. |
+| `DELETE /time-entries/:id` | everyone | Staff: only their own |
+| `GET /timer` | everyone | `{ timer }`, null when none is running |
+| `POST /timer/start` | everyone | `{ taskId }`. Logs a timer that is already running first. |
+| `POST /timer/stop` | everyone | `{ date? }`, your local date → `{ entry }` |
+| `GET`, `POST /expenses`, `DELETE /expenses/:id` | managers | `projectId, title, category, amount, date` |
+| `GET`, `POST /risks`, `PATCH`, `DELETE /risks/:id` | managers | `projectId, kind, title, description, probability, impact, status, ownerId, mitigation` |
+| `GET /activities` | everyone | Filters: `projectId, limit` (at most 200) |
+| `GET /health` | anyone | Database check |

@@ -3,22 +3,24 @@
 A platform where organizations rent a space to manage their projects. Responsive frontend built with **Next.js 16 (App Router) + TypeScript + Tailwind CSS 4**.
 Task movement uses drag-and-drop widgets powered by **dnd-kit** (mouse, touch and keyboard).
 
-> Data currently lives in the browser (`localStorage`) and is seeded with a demo workspace on first run.
-> The store in `src/store/useStore.ts` is the single place to swap for a real API later.
+> The data comes from the API in [`../backend`](../backend/API.md). `src/store/useStore.ts` loads it and saves every change;
+> `src/lib/api.ts` is the only place that sends requests.
 
 ## Getting started
 
 ```bash
 npm install
-npm run dev        # http://localhost:3000
+npm run dev        # http://localhost:3001 (the API uses 3000)
 npm run build && npm start   # production
 npm run lint
 ```
 
 ## Sign-in and roles
 
-Every page needs a signed-in user; `/login` is the only public route. **Sign-in is a mock**: it checks the email against
-workspace members, and every account uses the password `password123`. The login page lists one demo account per role.
+Start the backend first (`npm run seed:demo` there adds demo data). Set `NEXT_PUBLIC_API_URL` when the API isn't at
+`http://localhost:3000/api`, and add the frontend's address to the backend's `CORS_ORIGIN`.
+
+Every page needs a signed-in user; `/login` is the only public route. During development it offers one demo account per role.
 
 | Role | Can do |
 | --- | --- |
@@ -27,16 +29,16 @@ workspace members, and every account uses the password `password123`. The login 
 | Project manager (`project_manager`) | Manage tasks, sprints, phases, milestones, budget, risks and team of the projects they are assigned to. |
 | Staff (`staff`) | See assigned projects; update status, subtasks, comments and time on their own tasks. |
 
-- `src/lib/permissions.ts` holds every role rule. The store checks it on each change and only returns projects the user may see.
-- `src/lib/auth.ts` is the mock. Replace `loginRequest` with a call to the backend's `POST /auth/login`, which returns the same shape.
-- These checks run in the browser, so they are not security. The API must enforce the same rules.
+- The API decides what each user may see and do. `src/lib/permissions.ts` mirrors its rules so the screens only offer what will work.
+- Quick edits show at once and are sent in the background. If the API refuses one, the app says why and loads the latest data again.
+- New members and admins get a temporary password, shown once. Everyone can change theirs in Settings.
 
 ## Organizations
 
 Every member (except super admins) and every project belongs to one organization, and nobody sees another organization's data.
 A super admin lands on `/organizations` and opens a workspace from there. Suspending an organization locks its people out without deleting anything.
 
-Plans limit members and projects. The limits in `src/lib/plans.ts` are placeholders; change them to match what you sell.
+Plans limit members and projects. The limits are placeholders: change them in `backend/src/organizations/plans.ts`, and in `src/lib/plans.ts` where they are described.
 
 ## Ways of working
 
@@ -66,7 +68,7 @@ Each project picks one (`src/lib/methodology.ts`), which decides the tools on it
 | Risks & issues | `/risks` | Register scored by probability × impact, with a risk matrix and mitigation plans. |
 | Reports | `/reports` | Project health, weekly throughput, open work by priority, team performance, CSV export. |
 | Activity | `/activity` | Workspace activity feed. |
-| Settings | `/settings` | Account and sign-out, organization name, plan usage, currency, week start, light/dark/system theme, JSON export/import, reset demo data. |
+| Settings | `/settings` | Account and sign-out, organization name, plan usage, currency, week start, light/dark/system theme, password, JSON export. |
 
 Every task opens in a detail drawer with status chips, fields, subtasks, comments, time logging and a timer. `⌘K` / `Ctrl+K` opens global search.
 

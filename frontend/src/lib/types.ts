@@ -14,13 +14,20 @@ export interface Organization {
   currency: string;
   weekStartsOn: 0 | 1;
   createdAt: string;
+  limits: { label: string; seats: number | null; projects: number | null }; // null = unlimited
+  usage: { members: number; projects: number };
+}
+
+/** An organization as the super admin's list shows it. */
+export interface OrganizationSummary extends Organization {
+  admins: { id: ID; name: string; email: string }[];
 }
 
 export interface Member {
   id: ID;
   orgId: ID | null; // null for super admins, who belong to the platform
   name: string;
-  email: string;
+  email?: string; // staff don't see colleagues' contact details
   role: Role;
   title: string;
   color: string;
@@ -45,7 +52,7 @@ export interface Project {
   dueDate: string;
   ownerId: ID;
   memberIds: ID[];
-  budget: number;
+  budget: number; // the server keeps it from staff; it is 0 for them
   createdAt: string;
 }
 
@@ -61,7 +68,7 @@ export interface Subtask {
 
 export interface Comment {
   id: ID;
-  authorId: ID;
+  authorId: ID | null; // null once the author was removed
   body: string;
   createdAt: string; // ISO datetime
 }
@@ -130,7 +137,7 @@ export interface Milestone {
 export interface TimeEntry {
   id: ID;
   taskId: ID;
-  memberId: ID;
+  memberId: ID | null; // null once the person was removed
   date: string; // yyyy-MM-dd
   hours: number;
   note: string;
@@ -168,8 +175,8 @@ export interface Risk {
 
 export interface Activity {
   id: ID;
-  memberId: ID;
-  projectId: ID | null;
+  memberId: ID | null;
+  projectId: ID;
   message: string;
   at: string; // ISO datetime
 }
@@ -187,10 +194,31 @@ export type WidgetId =
 export interface Settings {
   workspaceName: string; // name, currency and week start come from the open organization
   currentUserId: ID;
-  activeOrgId: ID | null; // the organization a super admin has opened
   theme: "light" | "dark" | "system";
   currency: string;
   weekStartsOn: 0 | 1;
   dashboardWidgets: WidgetId[];
   hiddenWidgets: WidgetId[];
+}
+
+/** The signed-in person, with their personal settings. */
+export interface Me extends Member {
+  preferences: Partial<Pick<Settings, "theme" | "dashboardWidgets" | "hiddenWidgets">>;
+}
+
+/** The answer to `GET /workspace`: the open organization and everything in it the user may see. */
+export interface Workspace {
+  organization: Organization;
+  me: Me;
+  members: Member[];
+  projects: Project[];
+  tasks: Task[];
+  milestones: Milestone[];
+  sprints: Sprint[];
+  phases: Phase[];
+  timeEntries: TimeEntry[];
+  expenses: Expense[];
+  risks: Risk[];
+  activities: Activity[];
+  timer: { taskId: ID; startedAt: string } | null;
 }

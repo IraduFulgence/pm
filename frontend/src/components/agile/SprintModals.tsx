@@ -2,7 +2,7 @@
 
 import { addDays } from "date-fns";
 import { useState } from "react";
-import { Button, Field, Input, Modal, Select, Textarea } from "@/components/ui";
+import { Button, Field, Input, Modal, Select, Textarea, useSubmit } from "@/components/ui";
 import { openSprints, sumPoints } from "@/lib/methodology";
 import type { Sprint } from "@/lib/types";
 import { parseDate, toISODate } from "@/lib/utils";
@@ -12,6 +12,7 @@ const SPRINT_DAYS = 14;
 
 export function SprintModal({ projectId, sprint, onClose }: { projectId: string; sprint?: Sprint; onClose: () => void }) {
   const s = useStore();
+  const { busy, submit } = useSubmit();
   const [f, setF] = useState(() => {
     if (sprint) return { name: sprint.name, goal: sprint.goal, startDate: sprint.startDate, endDate: sprint.endDate };
     // Continue straight after the last sprint, with the next number
@@ -28,9 +29,7 @@ export function SprintModal({ projectId, sprint, onClose }: { projectId: string;
         onSubmit={(e) => {
           e.preventDefault();
           const data = { ...f, name: f.name.trim(), goal: f.goal.trim() };
-          if (sprint) s.updateSprint(sprint.id, data);
-          else s.addSprint({ ...data, projectId });
-          onClose();
+          void submit(() => (sprint ? s.updateSprint(sprint.id, data) : s.addSprint({ ...data, projectId })), onClose);
         }}
       >
         <Field label="Name" className="col-span-2">
@@ -49,7 +48,7 @@ export function SprintModal({ projectId, sprint, onClose }: { projectId: string;
           <Button type="button" variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary">
+          <Button type="submit" variant="primary" disabled={busy}>
             {sprint ? "Save changes" : "Create sprint"}
           </Button>
         </div>
@@ -64,6 +63,7 @@ export function CompleteSprintModal({ sprint, onClose }: { sprint: Sprint; onClo
   const done = tasks.filter((t) => t.status === "done");
   const left = tasks.length - done.length;
   const next = openSprints(sprint.projectId, s.sprints).filter((x) => x.id !== sprint.id);
+  const { busy, submit } = useSubmit();
   const [moveTo, setMoveTo] = useState(next[0]?.id ?? "");
   return (
     <Modal
@@ -77,10 +77,8 @@ export function CompleteSprintModal({ sprint, onClose }: { sprint: Sprint; onClo
           </Button>
           <Button
             variant="primary"
-            onClick={() => {
-              s.completeSprint(sprint.id, moveTo || null);
-              onClose();
-            }}
+            disabled={busy}
+            onClick={() => submit(() => s.completeSprint(sprint.id, moveTo || null), onClose)}
           >
             Complete sprint
           </Button>

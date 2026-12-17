@@ -1,18 +1,26 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { UsersService } from './users.service.js';
+import type { AuthUser } from '../common/auth-user.js';
+import type { User } from './entities/user.entity.js';
+import { Role } from './enums/role.enum.js';
+import { toUser } from './users.service.js';
 
-describe('UsersService', () => {
-  let service: UsersService;
+describe('toUser', () => {
+  const user = {
+    id: 'u1',
+    email: 'a@b.co',
+    phone: '123',
+    password: 'hash',
+    role: Role.STAFF,
+  } as User;
+  const viewer = (role: Role, userId = 'other') =>
+    ({ role, userId }) as AuthUser;
 
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      providers: [UsersService],
-    }).compile();
-
-    service = module.get<UsersService>(UsersService);
+  it('never includes the password', () => {
+    expect(toUser(user, viewer(Role.ADMIN))).not.toHaveProperty('password');
   });
 
-  it('should be defined', () => {
-    expect(service).toBeDefined();
+  it('shows contact details to managers and the person, not to other staff', () => {
+    expect(toUser(user, viewer(Role.PROJECT_MANAGER))).toHaveProperty('email');
+    expect(toUser(user, viewer(Role.STAFF, 'u1'))).toHaveProperty('email');
+    expect(toUser(user, viewer(Role.STAFF))).not.toHaveProperty('email');
   });
 });

@@ -1,8 +1,9 @@
 "use client";
 
-import { Download, LogOut, Trash2, Upload } from "lucide-react";
-import { useRef } from "react";
-import { Avatar, Button, Card, Field, Input, PageHeader, Segmented, Select } from "@/components/ui";
+import { Download, LogOut, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { Avatar, Button, Card, Field, Input, PageHeader, Segmented, Select, useSubmit } from "@/components/ui";
+import { api } from "@/lib/api";
 import { roleLabel } from "@/lib/permissions";
 import { usageLabel } from "@/lib/plans";
 import { CURRENCIES } from "@/lib/utils";
@@ -15,7 +16,6 @@ export default function SettingsPage() {
   const org = useOrg();
   const usage = useOrgUsage();
   const logout = useAuth((a) => a.logout);
-  const fileRef = useRef<HTMLInputElement>(null);
   const set = s.updateSettings;
 
   const exportJson = () => {
@@ -29,18 +29,9 @@ export default function SettingsPage() {
     a.click();
   };
 
-  const importJson = async (file: File) => {
-    try {
-      s.importOrg(JSON.parse(await file.text()));
-      alert("Workspace imported.");
-    } catch (e) {
-      alert(`Import failed: ${(e as Error).message}`);
-    }
-  };
-
   return (
     <>
-      <PageHeader title="Settings" subtitle={isAdmin && org ? "Workspace preferences and data. Everything is stored in this browser for now." : "Your account and preferences."} />
+      <PageHeader title="Settings" subtitle={isAdmin && org ? "Your account, and your organization's preferences and data." : "Your account and preferences."} />
       <div className="grid max-w-3xl gap-4">
         {user && (
           <Card className="flex items-center gap-3 p-4">
@@ -57,6 +48,8 @@ export default function SettingsPage() {
           </Card>
         )}
 
+        <PasswordCard />
+
         {isAdmin && org && (
           <Card className="grid gap-4 p-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
@@ -66,7 +59,16 @@ export default function SettingsPage() {
               </p>
             </div>
             <Field label="Organization name">
-              <Input value={s.settings.workspaceName} onChange={(e) => set({ workspaceName: e.target.value })} />
+              <Input
+                  key={s.settings.workspaceName}
+                  defaultValue={s.settings.workspaceName}
+                  maxLength={100}
+                  onBlur={(e) => {
+                    const name = e.target.value.trim();
+                    if (!name) e.target.value = s.settings.workspaceName;
+                    else if (name !== s.settings.workspaceName) set({ workspaceName: name });
+                  }}
+                />
             </Field>
             <Field label="Currency">
               <Select value={s.settings.currency} onChange={(e) => set({ currency: e.target.value })}>
@@ -100,16 +102,12 @@ export default function SettingsPage() {
         {isAdmin && org && (
           <Card className="p-4">
             <h2 className="mb-1 font-semibold">Data</h2>
-            <p className="mb-3 text-sm text-muted">Back up or restore this organization as a JSON file. A backend/API can replace browser storage later.</p>
+            <p className="mb-3 text-sm text-muted">Download this organization&apos;s data as a JSON file, or remove all its projects.</p>
             <div className="flex flex-wrap gap-2">
               <Button onClick={exportJson}>
                 <Download size={16} /> Export JSON
               </Button>
-              <Button onClick={() => fileRef.current?.click()}>
-                <Upload size={16} /> Import JSON
-              </Button>
-              <input ref={fileRef} type="file" accept="application/json" hidden onChange={(e) => e.target.files?.[0] && importJson(e.target.files[0])} />
-              <Button variant="danger" onClick={() => confirm("Delete every project, task and record in this organization? Members stay. This can't be undone.") && s.clearAll()}>
+              <Button variant="danger" onClick={() => confirm("Delete every project, task and record in this organization? Members stay. This can't be undone.") && s.clearProjects()}>
                 <Trash2 size={16} /> Start empty
               </Button>
             </div>
@@ -117,5 +115,49 @@ export default function SettingsPage() {
         )}
       </div>
     </>
+  );
+}
+
+function PasswordCard() {
+  const { busy, submit } = useSubmit();
+  const [f, setF] = useState({ currentPassword: "", newPassword: "" });
+  const [message, setMessage] = useState("");
+  const change = async () => {
+    try {
+      await api.post("/users/me/password", f);
+      return true;
+    } catch (e) {
+      setMessage((e as Error).message);
+      return false;
+    }
+  };
+  return (
+    <Card className="p-4">
+      <h2 className="mb-3 font-semibold">Password</h2>
+      <form
+        className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_auto]"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setMessage("");
+          void submit(change, () => {
+            setF({ currentPassword: "", newPassword: "" });
+            setMessage("Your password was changed.");
+          });
+        }}
+      >
+        <Field label="Current password">
+          <Input type="password" autoComplete="current-password" required value={f.currentPassword} onChange={(e) => setF({ ...f, currentPassword: e.target.value })} />
+        </Field>
+        <Field label="New password (at least 8 characters)">
+          <Input type="password" autoComplete="new-password" required minLength={8} maxLength={72} value={f.newPassword} onChange={(e) => setF({ ...f, newPassword: e.target.value })} />
+        </Field>
+        <Button type="submit" disabled={busy}>
+          Change
+        </Button>
+      </form>
+      <p role="status" className={message ? "mt-3 text-sm" : "sr-only"}>
+        {message}
+      </p>
+    </Card>
   );
 }

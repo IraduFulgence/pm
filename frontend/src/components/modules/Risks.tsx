@@ -2,7 +2,7 @@
 
 import { AlertTriangle, Bug, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { Avatar, Badge, Button, Card, Empty, Field, Input, Modal, Segmented, Select, Textarea } from "@/components/ui";
+import { Avatar, Badge, Button, Card, Empty, Field, Input, Modal, Segmented, Select, Textarea, useSubmit } from "@/components/ui";
 import type { Risk, RiskKind, RiskLevel, RiskStatus } from "@/lib/types";
 import { cn, riskScore, riskSeverity } from "@/lib/utils";
 import { useStore } from "@/store/useStore";
@@ -152,6 +152,7 @@ function MiniStat({ label, value, danger }: { label: string; value: number; dang
 
 function RiskModal({ risk, projectId, onClose }: { risk?: Risk; projectId?: string; onClose: () => void }) {
   const s = useStore();
+  const { busy, submit } = useSubmit();
   const [f, setF] = useState({
     kind: risk?.kind ?? ("risk" as RiskKind),
     title: risk?.title ?? "",
@@ -171,9 +172,7 @@ function RiskModal({ risk, projectId, onClose }: { risk?: Risk; projectId?: stri
           e.preventDefault();
           if (!f.title) return;
           const data = { ...f, ownerId: f.ownerId || null };
-          if (risk) s.updateRisk(risk.id, data);
-          else s.addRisk(data);
-          onClose();
+          void submit(() => (risk ? s.updateRisk(risk.id, data) : s.addRisk(data)), onClose);
         }}
       >
         <Field label="Type">
@@ -239,7 +238,7 @@ function RiskModal({ risk, projectId, onClose }: { risk?: Risk; projectId?: stri
           <Button type="button" variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary">
+          <Button type="submit" variant="primary" disabled={busy}>
             {risk ? "Save" : "Log it"}
           </Button>
         </div>

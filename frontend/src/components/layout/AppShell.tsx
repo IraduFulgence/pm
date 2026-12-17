@@ -79,7 +79,7 @@ function SidebarContent({ onClose }: { onClose?: () => void }) {
   const pathname = usePathname();
   const router = useRouter();
   const org = useOrg();
-  const openOrganization = useStore((s) => s.openOrganization);
+  const openOrganization = useAuth((s) => s.openOrganization);
   const projects = useStore((s) => s.projects);
   const active = projects.filter((p) => p.status !== "completed");
   const { user, isSuperAdmin } = usePermissions();
@@ -102,8 +102,8 @@ function SidebarContent({ onClose }: { onClose?: () => void }) {
       <nav className="scroll-thin flex-1 overflow-y-auto px-2 py-3">
         {isSuperAdmin && org && (
           <button
-            onClick={() => {
-              openOrganization(null);
+            onClick={async () => {
+              await openOrganization(null);
               router.push("/organizations");
             }}
             className="mb-4 flex h-9 w-full items-center gap-2.5 rounded-lg border border-line px-2 text-sm hover:bg-surface-2"

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Field, Input, Modal, Select, Textarea } from "@/components/ui";
+import { Button, Field, Input, Modal, Select, Textarea, useSubmit } from "@/components/ui";
 import type { Priority, TaskStatus, TaskType } from "@/lib/types";
 import { POINTS, TASK_TYPES, methodologyOf, openSprints, phasesOf } from "@/lib/methodology";
 import { isOnProject } from "@/lib/permissions";
@@ -53,9 +53,10 @@ function TaskForm({ defaults, onDone }: { defaults: NewTaskDefaults; onDone: () 
   const methodology = methodologyOf(project);
   const members = allMembers.filter((m) => project && isOnProject(m.id, project));
 
-  const submit = (openAfter: boolean) => {
+  const { busy, submit } = useSubmit();
+  const create = (openAfter: boolean) => {
     if (!form.title.trim() || !form.projectId) return;
-    const id = addTask({
+    const task = {
       title: form.title.trim(),
       description: form.description,
       projectId: form.projectId,
@@ -74,10 +75,14 @@ function TaskForm({ defaults, onDone }: { defaults: NewTaskDefaults; onDone: () 
       storyPoints: Number(form.storyPoints) || null,
       sprintId: form.sprintId || null,
       phaseId: form.phaseId || null,
-    });
-    if (!id) return;
-    onDone();
-    if (openAfter) openTask(id);
+    };
+    void submit(
+      () => addTask(task),
+      (id) => {
+        onDone();
+        if (openAfter) openTask(id);
+      },
+    );
   };
 
   if (!projects.length) return <p className="text-sm text-muted">Create a project first, then add tasks to it.</p>;
@@ -86,7 +91,7 @@ function TaskForm({ defaults, onDone }: { defaults: NewTaskDefaults; onDone: () 
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        submit(false);
+        create(false);
       }}
       className="grid grid-cols-1 gap-3 sm:grid-cols-2"
     >
@@ -204,10 +209,10 @@ function TaskForm({ defaults, onDone }: { defaults: NewTaskDefaults; onDone: () 
         <Button type="button" variant="ghost" onClick={onDone}>
           Cancel
         </Button>
-        <Button type="button" onClick={() => submit(true)}>
+        <Button type="button" disabled={busy} onClick={() => create(true)}>
           Create & open
         </Button>
-        <Button type="submit" variant="primary">
+        <Button type="submit" variant="primary" disabled={busy}>
           Create task
         </Button>
       </div>

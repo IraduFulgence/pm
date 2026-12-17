@@ -31,6 +31,18 @@
 $ npm install
 ```
 
+Copy `.env.example` to `.env` and fill it in. The tables are created on the first start.
+
+```bash
+# first super admin (SEED_ADMIN_EMAIL, SEED_ADMIN_PASSWORD and SEED_ADMIN_NAME change the defaults)
+$ npm run seed
+
+# the frontend's demo organizations; every account uses password123
+$ npm run seed:demo
+```
+
+Every endpoint is described in [API.md](API.md).
+
 ## Compile and run the project
 
 ```bash
@@ -50,7 +62,7 @@ $ npm run start:prod
 # unit tests
 $ npm run test
 
-# e2e tests
+# e2e tests; they empty their own database, pm_db_test (create it once: createdb pm_db_test)
 $ npm run test:e2e
 
 # test coverage

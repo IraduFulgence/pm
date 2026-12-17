@@ -1,20 +1,22 @@
 "use client";
 
-import { Mail, Pencil, Plus, Trash2 } from "lucide-react";
+import { KeyRound, Mail, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { Avatar, Badge, Button, Card, Field, Input, Modal, PageHeader, Progress, Select } from "@/components/ui";
+import { Avatar, Badge, Button, Card, Field, Input, Modal, PageHeader, Progress, Select, useSubmit } from "@/components/ui";
 import { ORG_ROLES, canManageMember, roleLabel } from "@/lib/permissions";
 import type { Member, Role } from "@/lib/types";
+import { TemporaryPassword } from "@/components/ui/TemporaryPassword";
 import { PROJECT_COLORS, daysUntil, pct } from "@/lib/utils";
 import { atLimit, usageLabel } from "@/lib/plans";
-import { useOrg, useOrgUsage, usePermissions } from "@/store/useAuth";
-import { emailTaken, useStore } from "@/store/useStore";
+import { useOrgUsage, usePermissions } from "@/store/useAuth";
+import { useStore } from "@/store/useStore";
 
 export default function TeamPage() {
   const s = useStore();
   const { user, isAdmin } = usePermissions();
   const { plan, members } = useOrgUsage();
   const full = atLimit(members, plan.seats);
+  const [newLogin, setNewLogin] = useState<{ name: string; email: string; password: string } | null>(null);
   const [editing, setEditing] = useState<Member | "new" | null>(null);
 
   return (
@@ -46,9 +48,11 @@ export default function TeamPage() {
                     {m.name} {m.id === s.settings.currentUserId && <span className="text-xs font-normal text-muted">(you)</span>}
                   </h3>
                   <p className="truncate text-sm text-muted">{m.title}</p>
-                  <a href={`mailto:${m.email}`} className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted hover:text-accent">
-                    <Mail size={12} /> {m.email}
-                  </a>
+                  {m.email && (
+                    <a href={`mailto:${m.email}`} className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted hover:text-accent">
+                      <Mail size={12} /> {m.email}
+                    </a>
+                  )}
                 </div>
                 <Badge className="bg-surface-2 text-muted">{roleLabel(m.role)}</Badge>
               </div>
@@ -80,6 +84,19 @@ export default function TeamPage() {
                   <Button size="sm" variant="ghost" onClick={() => setEditing(m)}>
                     <Pencil size={14} /> Edit
                   </Button>
+                  {m.id !== user?.id && m.email && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={async () => {
+                        if (!confirm(`Give ${m.name} a new temporary password? The current one stops working.`)) return;
+                        const password = await s.resetPassword(m.id);
+                        if (password) setNewLogin({ name: m.name, email: m.email!, password });
+                      }}
+                    >
+                      <KeyRound size={14} /> New password
+                    </Button>
+                  )}
                   {m.id !== user?.id && (
                     <Button size="sm" variant="ghost" onClick={() => confirm(`Remove ${m.name}? Their tasks become unassigned.`) && s.deleteMember(m.id)}>
                       <Trash2 size={14} /> Remove
@@ -91,16 +108,16 @@ export default function TeamPage() {
           );
         })}
       </div>
-      {editing && <MemberModal member={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} />}
+      {editing && <MemberModal member={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} onAdded={setNewLogin} />}
+      {newLogin && <TemporaryPassword {...newLogin} onClose={() => setNewLogin(null)} />}
     </>
   );
 }
 
-function MemberModal({ member, onClose }: { member?: Member; onClose: () => void }) {
+function MemberModal({ member, onClose, onAdded }: { member?: Member; onClose: () => void; onAdded: (login: { name: string; email: string; password: string }) => void }) {
   const { addMember, updateMember } = useStore();
-  const org = useOrg();
   const { user } = usePermissions();
-  const [error, setError] = useState("");
+  const { busy, submit } = useSubmit();
   const [f, setF] = useState(() => ({
     name: member?.name ?? "",
     email: member?.email ?? "",
@@ -117,14 +134,16 @@ function MemberModal({ member, onClose }: { member?: Member; onClose: () => void
           e.preventDefault();
           const email = f.email.trim();
           if (!f.name || !email) return;
-          if (emailTaken(email, member?.id)) {
-            setError("This email already has an account.");
-            return;
-          }
           const data = { ...f, email, capacityHours: Number(f.capacityHours) || 40 };
-          if (member) updateMember(member.id, data);
-          else addMember({ ...data, orgId: org!.id });
-          onClose();
+          if (member) void submit(() => updateMember(member.id, data), onClose);
+          else
+            void submit(
+              () => addMember(data),
+              (password) => {
+                onClose();
+                onAdded({ name: data.name, email, password });
+              },
+            );
         }}
       >
         <Field label="Full name" className="col-span-2">
@@ -151,16 +170,11 @@ function MemberModal({ member, onClose }: { member?: Member; onClose: () => void
         <Field label="Color">
           <Input type="color" value={f.color} onChange={(e) => setF({ ...f, color: e.target.value })} className="p-1" />
         </Field>
-        {error && (
-          <p role="alert" className="col-span-2 text-sm text-rose-600 dark:text-rose-400">
-            {error}
-          </p>
-        )}
         <div className="col-span-2 flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary">
+          <Button type="submit" variant="primary" disabled={busy}>
             {member ? "Save" : "Add member"}
           </Button>
         </div>
