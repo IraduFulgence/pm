@@ -126,7 +126,11 @@ export class UsersService {
 
   async update(user: AuthUser, id: string, dto: UpdateUserDto) {
     const target = await this.load(user, id);
-    const changes = defined(dto);
+    const changes = defined(dto) as Partial<UpdateUserDto> & {
+      role?: Role;
+      isActive?: boolean;
+      email?: string;
+    };
     const self = id === user.userId;
     if (self && changes.role && changes.role !== target.role) {
       throw new ForbiddenException("You can't change your own role");
@@ -157,7 +161,9 @@ export class UsersService {
   }
 
   async updateMe(user: AuthUser, dto: UpdateMeDto) {
-    const { preferences, ...changes } = defined(dto);
+    const { preferences, ...changes } = defined(dto) as Partial<UpdateMeDto> & {
+      preferences?: Partial<User['preferences']>;
+    };
     const me = await this.userRepository.findOneByOrFail({ id: user.userId });
     await this.userRepository.save({
       ...me,

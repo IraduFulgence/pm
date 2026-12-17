@@ -1,6 +1,7 @@
 import { Module, ValidationPipe } from '@nestjs/common';
 import { APP_FILTER, APP_PIPE } from '@nestjs/core';
 
+import { resolve } from 'node:path';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { ConfigModule, ConfigService } from '@nestjs/config';
@@ -24,20 +25,33 @@ import { TimeModule } from './time/time.module.js';
 import { WorkspaceModule } from './workspace/workspace.module.js';
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true }),
+    ConfigModule.forRoot({
+      isGlobal: true,
+      envFilePath: [
+        resolve(process.cwd(), '../.env.local'),
+        resolve(process.cwd(), '.env'),
+      ],
+    }),
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        type: 'postgres',
-        host: config.get<string>('DB_HOST', 'localhost'),
-        port: config.get<number>('DB_PORT', 5432),
-        username: config.get<string>('DB_USERNAME', 'pm_user'),
-        password: config.get<string>('DB_PASSWORD', 'Myhandle12'),
-        database: config.get<string>('DB_NAME', 'pm_db'),
-        autoLoadEntities: true,
-        synchronize: true,
-        logging: ['error', 'warn'],
-      }),
+      useFactory: (config: ConfigService) => {
+        const databaseUrl = config.get<string>('DATABASE_URL');
+        return {
+          type: 'postgres' as const,
+          ...(databaseUrl
+            ? { url: databaseUrl }
+            : {
+                host: config.get<string>('DB_HOST', 'localhost'),
+                port: config.get<number>('DB_PORT', 5432),
+                username: config.get<string>('DB_USERNAME', 'pm_user'),
+                password: config.get<string>('DB_PASSWORD', 'Myhandle12'),
+                database: config.get<string>('DB_NAME', 'pm_db'),
+              }),
+          autoLoadEntities: true,
+          synchronize: true,
+          logging: ['error', 'warn'],
+        };
+      },
     }),
     HealthModule,
     UsersModule,
