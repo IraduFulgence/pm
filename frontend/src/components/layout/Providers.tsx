@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { Spinner } from "@/components/ui";
+import { SESSION_KEY, restoreSession } from "@/store/useAuth";
 import { useStore } from "@/store/useStore";
 
 /**
@@ -14,10 +16,19 @@ export function Providers({ children }: { children: ReactNode }) {
   const theme = useStore((s) => s.settings.theme);
 
   useEffect(() => {
-    Promise.resolve(useStore.persist.rehydrate()).then(() => {
+    Promise.resolve(useStore.persist.rehydrate()).then(async () => {
       if (!useStore.getState().seeded) useStore.getState().seed();
+      await restoreSession();
       setReady(true);
     });
+    // Signing in or out in one tab applies to the others
+    const onStorage = async (e: StorageEvent) => {
+      if (e.key !== SESSION_KEY) return;
+      await useStore.persist.rehydrate();
+      await restoreSession();
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
   }, []);
 
   useEffect(() => {
@@ -33,12 +44,6 @@ export function Providers({ children }: { children: ReactNode }) {
     return () => mq.removeEventListener("change", apply);
   }, [theme]);
 
-  if (!ready) {
-    return (
-      <div className="flex min-h-dvh items-center justify-center">
-        <div className="h-6 w-6 animate-spin rounded-full border-2 border-line border-t-accent" aria-label="Loading" />
-      </div>
-    );
-  }
+  if (!ready) return <Spinner />;
   return <>{children}</>;
 }

@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { Avatar, Badge, Empty } from "@/components/ui";
 import type { Task } from "@/lib/types";
 import { TASK_STATUSES, cn, fmtDate, isOverdue, priorityMeta, priorityRank, statusDot, statusLabel } from "@/lib/utils";
+import { usePermissions } from "@/store/useAuth";
 import { taskKeyOf, useStore } from "@/store/useStore";
 import { useUI } from "@/store/useUI";
 
@@ -14,6 +15,7 @@ type SortKey = "title" | "status" | "priority" | "dueDate" | "assignee";
 export function TaskTable({ tasks, grouped = true }: { tasks: Task[]; grouped?: boolean }) {
   const projects = useStore((s) => s.projects);
   const members = useStore((s) => s.members);
+  const { canWorkOn } = usePermissions();
   const updateTask = useStore((s) => s.updateTask);
   const openTask = useUI((s) => s.openTask);
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "priority", dir: 1 });
@@ -84,7 +86,7 @@ export function TaskTable({ tasks, grouped = true }: { tasks: Task[]; grouped?: 
                 return (
                   <tr key={t.id} onClick={() => openTask(t.id)} className="cursor-pointer border-b border-line last:border-0 hover:bg-surface-2/60">
                     <td className="pl-3">
-                      <DoneToggle task={t} onToggle={() => updateTask(t.id, { status: t.status === "done" ? "todo" : "done" })} />
+                      <DoneToggle task={t} disabled={!canWorkOn(t)} onToggle={() => updateTask(t.id, { status: t.status === "done" ? "todo" : "done" })} />
                     </td>
                     <td className="px-3 py-2.5">
                       <div className="flex items-center gap-2">
@@ -125,7 +127,7 @@ export function TaskTable({ tasks, grouped = true }: { tasks: Task[]; grouped?: 
               const pr = priorityMeta(t.priority);
               return (
                 <li key={t.id} className="flex items-start gap-3 px-3 py-3" onClick={() => openTask(t.id)}>
-                  <DoneToggle task={t} onToggle={() => updateTask(t.id, { status: t.status === "done" ? "todo" : "done" })} />
+                  <DoneToggle task={t} disabled={!canWorkOn(t)} onToggle={() => updateTask(t.id, { status: t.status === "done" ? "todo" : "done" })} />
                   <div className="min-w-0 flex-1">
                     <p className={cn("text-sm leading-snug", t.status === "done" && "text-muted line-through")}>{t.title}</p>
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-muted">
@@ -145,15 +147,16 @@ export function TaskTable({ tasks, grouped = true }: { tasks: Task[]; grouped?: 
   );
 }
 
-function DoneToggle({ task, onToggle }: { task: Task; onToggle: () => void }) {
+function DoneToggle({ task, disabled, onToggle }: { task: Task; disabled: boolean; onToggle: () => void }) {
   return (
     <button
+      disabled={disabled}
       onClick={(e) => {
         e.stopPropagation();
         onToggle();
       }}
       aria-label={task.status === "done" ? "Mark as not done" : "Mark as done"}
-      className="mt-0.5 text-muted hover:text-emerald-500"
+      className="mt-0.5 text-muted enabled:hover:text-emerald-500 disabled:opacity-50"
     >
       {task.status === "done" ? <CheckCircle2 size={18} className="text-emerald-500" /> : <Circle size={18} />}
     </button>

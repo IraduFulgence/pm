@@ -2,10 +2,12 @@
 
 import { useState } from "react";
 import { Button, Field, Input, Modal, Select, Textarea } from "@/components/ui";
-import type { Priority, TaskStatus } from "@/lib/types";
+import type { Priority, TaskStatus, TaskType } from "@/lib/types";
+import { POINTS, TASK_TYPES, methodologyOf, openSprints, phasesOf } from "@/lib/methodology";
+import { isOnProject } from "@/lib/permissions";
 import { PRIORITIES, TASK_STATUSES } from "@/lib/utils";
 import { useStore } from "@/store/useStore";
-import { useUI } from "@/store/useUI";
+import { useUI, type NewTaskDefaults } from "@/store/useUI";
 
 export function TaskFormModal() {
   const { newTask, closeNewTask } = useUI();
@@ -16,10 +18,12 @@ export function TaskFormModal() {
   );
 }
 
-function TaskForm({ defaults, onDone }: { defaults: { projectId?: string; status?: TaskStatus; dueDate?: string; milestoneId?: string }; onDone: () => void }) {
+function TaskForm({ defaults, onDone }: { defaults: NewTaskDefaults; onDone: () => void }) {
   const projects = useStore((s) => s.projects);
-  const members = useStore((s) => s.members);
+  const allMembers = useStore((s) => s.members);
   const milestonesAll = useStore((s) => s.milestones);
+  const sprints = useStore((s) => s.sprints);
+  const phases = useStore((s) => s.phases);
   const addTask = useStore((s) => s.addTask);
   const openTask = useUI((s) => s.openTask);
   const filter = useUI((s) => s.projectFilter);
@@ -36,9 +40,18 @@ function TaskForm({ defaults, onDone }: { defaults: { projectId?: string; status
     estimateHours: "",
     labels: "",
     milestoneId: defaults.milestoneId ?? "",
+    type: "task" as TaskType,
+    storyPoints: "",
+    sprintId: defaults.sprintId ?? "",
+    phaseId: defaults.phaseId ?? "",
   });
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setForm((f) => ({ ...f, [k]: v }));
   const milestones = milestonesAll.filter((m) => m.projectId === form.projectId);
+
+  // Only the project team can be assigned, since other staff can't see the project
+  const project = projects.find((p) => p.id === form.projectId);
+  const methodology = methodologyOf(project);
+  const members = allMembers.filter((m) => project && isOnProject(m.id, project));
 
   const submit = (openAfter: boolean) => {
     if (!form.title.trim() || !form.projectId) return;
@@ -57,7 +70,12 @@ function TaskForm({ defaults, onDone }: { defaults: { projectId?: string; status
         .map((x) => x.trim().toLowerCase())
         .filter(Boolean),
       milestoneId: form.milestoneId || null,
+      type: form.type,
+      storyPoints: Number(form.storyPoints) || null,
+      sprintId: form.sprintId || null,
+      phaseId: form.phaseId || null,
     });
+    if (!id) return;
     onDone();
     if (openAfter) openTask(id);
   };
@@ -76,10 +94,19 @@ function TaskForm({ defaults, onDone }: { defaults: { projectId?: string; status
         <Input autoFocus required value={form.title} onChange={(e) => set("title", e.target.value)} placeholder="What needs to be done?" />
       </Field>
       <Field label="Project">
-        <Select value={form.projectId} onChange={(e) => setForm((f) => ({ ...f, projectId: e.target.value, milestoneId: "" }))}>
+        <Select value={form.projectId} onChange={(e) => setForm((f) => ({ ...f, projectId: e.target.value, milestoneId: "", assigneeId: "", sprintId: "", phaseId: "" }))}>
           {projects.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field label="Type">
+        <Select value={form.type} onChange={(e) => set("type", e.target.value as TaskType)}>
+          {TASK_TYPES.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.label}
             </option>
           ))}
         </Select>
@@ -112,6 +139,42 @@ function TaskForm({ defaults, onDone }: { defaults: { projectId?: string; status
           ))}
         </Select>
       </Field>
+      {methodology.sprints && (
+        <>
+          <Field label="Story points">
+            <Select value={form.storyPoints} onChange={(e) => set("storyPoints", e.target.value)}>
+              <option value="">Not estimated</option>
+              {POINTS.map((p) => (
+                <option key={p}>{p}</option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Sprint">
+            <Select value={form.sprintId} onChange={(e) => set("sprintId", e.target.value)}>
+              <option value="">Backlog</option>
+              {openSprints(form.projectId, sprints).map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </>
+      )}
+      {methodology.phases && (
+        <Field label="Phase">
+          <Select value={form.phaseId} onChange={(e) => set("phaseId", e.target.value)}>
+            <option value="">None</option>
+            {phasesOf(form.projectId, phases)
+              .filter((p) => !p.approvedAt)
+              .map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+          </Select>
+        </Field>
+      )}
       <Field label="Start date">
         <Input type="date" value={form.startDate} onChange={(e) => set("startDate", e.target.value)} />
       </Field>

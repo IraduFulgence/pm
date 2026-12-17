@@ -1,6 +1,7 @@
 import {
   Activity,
   BarChart3,
+  Building2,
   CalendarDays,
   CheckSquare,
   Clock,
@@ -54,6 +55,17 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: "Insights",
     items: [
       { href: "/reports", label: "Reports", icon: BarChart3 },
+      { href: "/settings", label: "Settings", icon: Settings },
+    ],
+  },
+];
+
+/** What a super admin sees before opening an organization. */
+export const PLATFORM_NAV: typeof NAV_GROUPS = [
+  {
+    label: "Platform",
+    items: [
+      { href: "/organizations", label: "Organizations", icon: Building2 },
       { href: "/settings", label: "Settings", icon: Settings },
     ],
   },

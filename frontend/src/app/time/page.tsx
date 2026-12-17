@@ -5,14 +5,16 @@ import { ChevronLeft, ChevronRight, Play, Plus, Square, Trash2 } from "lucide-re
 import { useState } from "react";
 import { Avatar, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Stat } from "@/components/ui";
 import { cn, fmtDate, toISODate } from "@/lib/utils";
+import { usePermissions } from "@/store/useAuth";
 import { taskKeyOf, useStore } from "@/store/useStore";
 import { useUI } from "@/store/useUI";
 
 export default function TimePage() {
   const s = useStore();
+  const { canManage, canWorkOn } = usePermissions();
   const openTask = useUI((u) => u.openTask);
   const [week, setWeek] = useState(() => startOfWeek(new Date(), { weekStartsOn: s.settings.weekStartsOn }));
-  const [member, setMember] = useState<string>(s.settings.currentUserId);
+  const [member, setMember] = useState<string>(s.members.some((m) => m.id === s.settings.currentUserId) ? s.settings.currentUserId : "all");
   const [logging, setLogging] = useState(false);
 
   const days = eachDayOfInterval({ start: week, end: endOfWeek(week, { weekStartsOn: s.settings.weekStartsOn }) });
@@ -34,15 +36,17 @@ export default function TimePage() {
         subtitle="Weekly timesheet. Start a timer from any task, or log hours manually."
         actions={
           <>
-            <Select value={member} onChange={(e) => setMember(e.target.value)} className="w-44">
-              <option value="all">Whole team</option>
-              {s.members.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </Select>
-            <Button variant="primary" onClick={() => setLogging(true)} disabled={!s.tasks.length}>
+            {canManage && (
+              <Select value={member} onChange={(e) => setMember(e.target.value)} className="w-44">
+                <option value="all">Whole team</option>
+                {s.members.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </Select>
+            )}
+            <Button variant="primary" onClick={() => setLogging(true)} disabled={!s.tasks.some(canWorkOn)}>
               <Plus size={16} /> Log time
             </Button>
           </>
@@ -171,7 +175,8 @@ function RunningTimerStat() {
   const s = useStore();
   const task = s.tasks.find((t) => t.id === s.timer?.taskId);
   const [pick, setPick] = useState("");
-  const open = s.tasks.filter((t) => t.status !== "done");
+  const { canWorkOn } = usePermissions();
+  const open = s.tasks.filter((t) => t.status !== "done" && canWorkOn(t));
   return (
     <div className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-4">
       <span className="text-xs font-medium text-muted">Timer</span>
@@ -203,7 +208,9 @@ function RunningTimerStat() {
 
 function LogTimeModal({ onClose }: { onClose: () => void }) {
   const s = useStore();
-  const [f, setF] = useState({ taskId: s.tasks.find((t) => t.status !== "done")?.id ?? "", date: toISODate(new Date()), hours: "", note: "", billable: true, memberId: s.settings.currentUserId });
+  const { canManage, canWorkOn } = usePermissions();
+  const tasks = s.tasks.filter(canWorkOn);
+  const [f, setF] = useState({ taskId: (tasks.find((t) => t.status !== "done") ?? tasks[0])?.id ?? "", date: toISODate(new Date()), hours: "", note: "", billable: true, memberId: (s.members.find((m) => m.id === s.settings.currentUserId) ?? s.members[0])?.id ?? "" });
   return (
     <Modal open onClose={onClose} title="Log time">
       <form
@@ -217,7 +224,7 @@ function LogTimeModal({ onClose }: { onClose: () => void }) {
       >
         <Field label="Task" className="col-span-2">
           <Select value={f.taskId} onChange={(e) => setF({ ...f, taskId: e.target.value })}>
-            {s.tasks.map((t) => (
+            {tasks.map((t) => (
               <option key={t.id} value={t.id}>
                 {taskKeyOf(t, s.projects)} · {t.title}
               </option>
@@ -231,7 +238,7 @@ function LogTimeModal({ onClose }: { onClose: () => void }) {
           <Input autoFocus type="number" min={0.25} step={0.25} required value={f.hours} onChange={(e) => setF({ ...f, hours: e.target.value })} />
         </Field>
         <Field label="Member">
-          <Select value={f.memberId} onChange={(e) => setF({ ...f, memberId: e.target.value })}>
+          <Select disabled={!canManage} value={f.memberId} onChange={(e) => setF({ ...f, memberId: e.target.value })}>
             {s.members.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name}

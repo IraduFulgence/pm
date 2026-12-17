@@ -7,11 +7,13 @@ import { useState } from "react";
 import { Button, PageHeader, Select } from "@/components/ui";
 import type { Task } from "@/lib/types";
 import { cn, priorityMeta, statusDot, toISODate } from "@/lib/utils";
+import { usePermissions } from "@/store/useAuth";
 import { useStore } from "@/store/useStore";
 import { useUI } from "@/store/useUI";
 
 export default function CalendarPage() {
   const s = useStore();
+  const { canManage } = usePermissions();
   const { openTask, openNewTask, projectFilter, setProjectFilter } = useUI();
   const [month, setMonth] = useState(() => startOfMonth(new Date()));
   const [selected, setSelected] = useState(() => new Date());
@@ -43,7 +45,7 @@ export default function CalendarPage() {
     <>
       <PageHeader
         title="Calendar"
-        subtitle="Tasks by due date. Drag a task to another day to reschedule it."
+        subtitle={canManage ? "Tasks by due date. Drag a task to another day to reschedule it." : "Tasks by due date."}
         actions={
           <>
             <Select value={projectFilter} onChange={(e) => setProjectFilter(e.target.value)} className="w-44">
@@ -54,9 +56,11 @@ export default function CalendarPage() {
                 </option>
               ))}
             </Select>
-            <Button variant="primary" onClick={() => openNewTask({ dueDate: toISODate(selected) })}>
-              <Plus size={16} /> Task
-            </Button>
+            {canManage && (
+              <Button variant="primary" onClick={() => openNewTask({ dueDate: toISODate(selected) })}>
+                <Plus size={16} /> Task
+              </Button>
+            )}
           </>
         }
       />
@@ -197,17 +201,19 @@ function DayCell({
 }
 
 function Chip({ task, color, onOpen }: { task: Task; color: string; onOpen: () => void }) {
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: task.id });
+  const { canManage } = usePermissions();
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: task.id, disabled: !canManage });
   return (
     <div
       ref={setNodeRef}
       {...attributes}
+      aria-disabled={undefined} // locked for dragging, but it still opens
       {...listeners}
       onClick={(e) => {
         e.stopPropagation();
         onOpen();
       }}
-      className={cn("cursor-grab truncate rounded px-1.5 py-0.5 text-[11px] font-medium text-white", isDragging && "opacity-30", task.status === "done" && "line-through opacity-60")}
+      className={cn(canManage ? "cursor-grab" : "cursor-pointer", "truncate rounded px-1.5 py-0.5 text-[11px] font-medium text-white", isDragging && "opacity-30", task.status === "done" && "line-through opacity-60")}
       style={{ background: color }}
       title={task.title}
     >

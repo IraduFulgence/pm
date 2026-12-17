@@ -4,20 +4,27 @@ import type {
   Expense,
   Member,
   Milestone,
+  Organization,
+  Phase,
   Priority,
   Project,
   Risk,
+  Sprint,
   Task,
   TaskStatus,
+  TaskType,
   TimeEntry,
 } from "./types";
 import { toISODate } from "./utils";
 
 export interface SeedData {
+  organizations: Organization[];
   members: Member[];
   projects: Project[];
   tasks: Task[];
   milestones: Milestone[];
+  sprints: Sprint[];
+  phases: Phase[];
   timeEntries: TimeEntry[];
   expenses: Expense[];
   risks: Risk[];
@@ -25,25 +32,41 @@ export interface SeedData {
   nextTaskNumber: number;
 }
 
+export const SUPER_ADMIN: Member = { id: "m0", orgId: null, name: "Elena Ruiz", email: "super@pmk.dev", role: "super_admin", title: "System Owner", color: "#475569", capacityHours: 40 };
+
 /** Demo workspace, generated relative to "now" so dates always look current. */
 export function createSeed(now = new Date()): SeedData {
   const d = (offset: number) => toISODate(addDays(now, offset));
   const iso = now.toISOString();
 
+  const organizations: Organization[] = [
+    { id: "o1", name: "Brightline Digital", plan: "business", status: "active", currency: "EUR", weekStartsOn: 1, createdAt: subDays(now, 210).toISOString() },
+    { id: "o2", name: "Alpine Build Co", plan: "starter", status: "active", currency: "CHF", weekStartsOn: 1, createdAt: subDays(now, 64).toISOString() },
+    { id: "o3", name: "Harbor Events", plan: "starter", status: "suspended", currency: "EUR", weekStartsOn: 1, createdAt: subDays(now, 120).toISOString() },
+  ];
+
   const members: Member[] = [
-    { id: "m1", name: "Amina Koval", email: "amina@pmk.dev", role: "Admin", title: "Head of Delivery", color: "#6366f1", capacityHours: 40 },
-    { id: "m2", name: "Luka Novak", email: "luka@pmk.dev", role: "Project Manager", title: "Project Manager", color: "#0ea5e9", capacityHours: 40 },
-    { id: "m3", name: "Sara Horvat", email: "sara@pmk.dev", role: "Member", title: "Frontend Engineer", color: "#10b981", capacityHours: 40 },
-    { id: "m4", name: "David Mensah", email: "david@pmk.dev", role: "Member", title: "Backend Engineer", color: "#f59e0b", capacityHours: 40 },
-    { id: "m5", name: "Nina Zupan", email: "nina@pmk.dev", role: "Member", title: "Product Designer", color: "#ec4899", capacityHours: 32 },
-    { id: "m6", name: "Jon Petek", email: "jon@pmk.dev", role: "Viewer", title: "Client Stakeholder", color: "#8b5cf6", capacityHours: 8 },
+    SUPER_ADMIN,
+    { id: "m1", orgId: "o1", name: "Amina Koval", email: "amina@pmk.dev", role: "admin", title: "Head of Delivery", color: "#6366f1", capacityHours: 40 },
+    { id: "m2", orgId: "o1", name: "Luka Novak", email: "luka@pmk.dev", role: "project_manager", title: "Project Manager", color: "#0ea5e9", capacityHours: 40 },
+    { id: "m3", orgId: "o1", name: "Sara Horvat", email: "sara@pmk.dev", role: "staff", title: "Frontend Engineer", color: "#10b981", capacityHours: 40 },
+    { id: "m4", orgId: "o1", name: "David Mensah", email: "david@pmk.dev", role: "staff", title: "Backend Engineer", color: "#f59e0b", capacityHours: 40 },
+    { id: "m5", orgId: "o1", name: "Nina Zupan", email: "nina@pmk.dev", role: "staff", title: "Product Designer", color: "#ec4899", capacityHours: 32 },
+    { id: "m6", orgId: "o1", name: "Jon Petek", email: "jon@pmk.dev", role: "staff", title: "Client Stakeholder", color: "#8b5cf6", capacityHours: 8 },
+    { id: "m7", orgId: "o2", name: "Petra Keller", email: "petra@alpine.dev", role: "admin", title: "Operations Director", color: "#14b8a6", capacityHours: 40 },
+    { id: "m8", orgId: "o2", name: "Tomas Frei", email: "tomas@alpine.dev", role: "project_manager", title: "Construction Manager", color: "#f59e0b", capacityHours: 40 },
+    { id: "m9", orgId: "o2", name: "Eva Lang", email: "eva@alpine.dev", role: "staff", title: "Architect", color: "#ec4899", capacityHours: 40 },
+    { id: "m10", orgId: "o2", name: "Marko Bianchi", email: "marko@alpine.dev", role: "staff", title: "Site Engineer", color: "#0ea5e9", capacityHours: 40 },
+    { id: "m11", orgId: "o3", name: "Olga Stein", email: "olga@harbor.dev", role: "admin", title: "Founder", color: "#ef4444", capacityHours: 40 },
   ];
 
   const projects: Project[] = [
-    { id: "p1", name: "Website Redesign", key: "WEB", description: "Refresh the marketing site with a new design system, faster pages and better SEO.", color: "#6366f1", status: "active", startDate: d(-30), dueDate: d(25), ownerId: "m2", memberIds: ["m2", "m3", "m5", "m6"], budget: 24000, createdAt: iso },
-    { id: "p2", name: "Mobile App v2", key: "APP", description: "Second major release of the customer mobile app with offline mode and push notifications.", color: "#0ea5e9", status: "active", startDate: d(-14), dueDate: d(60), ownerId: "m1", memberIds: ["m1", "m3", "m4", "m5"], budget: 58000, createdAt: iso },
-    { id: "p3", name: "Data Platform Migration", key: "DATA", description: "Move reporting workloads to the new warehouse and retire legacy ETL jobs.", color: "#10b981", status: "planning", startDate: d(10), dueDate: d(95), ownerId: "m4", memberIds: ["m2", "m4"], budget: 40000, createdAt: iso },
-    { id: "p4", name: "Q3 Marketing Campaign", key: "MKT", description: "Launch campaign assets, landing pages and analytics for the Q3 product launch.", color: "#f59e0b", status: "completed", startDate: d(-80), dueDate: d(-12), ownerId: "m2", memberIds: ["m2", "m5", "m6"], budget: 12000, createdAt: iso },
+    { id: "p1", orgId: "o1", methodology: "scrum", wipLimits: {}, name: "Website Redesign", key: "WEB", description: "Refresh the marketing site with a new design system, faster pages and better SEO.", color: "#6366f1", status: "active", startDate: d(-30), dueDate: d(25), ownerId: "m2", memberIds: ["m2", "m3", "m5", "m6"], budget: 24000, createdAt: iso },
+    { id: "p2", orgId: "o1", methodology: "kanban", wipLimits: { todo: 6, in_progress: 3, review: 3 }, name: "Mobile App v2", key: "APP", description: "Second major release of the customer mobile app with offline mode and push notifications.", color: "#0ea5e9", status: "active", startDate: d(-14), dueDate: d(60), ownerId: "m1", memberIds: ["m1", "m3", "m4", "m5"], budget: 58000, createdAt: iso },
+    { id: "p3", orgId: "o1", methodology: "waterfall", wipLimits: {}, name: "Data Platform Migration", key: "DATA", description: "Move reporting workloads to the new warehouse and retire legacy ETL jobs.", color: "#10b981", status: "active", startDate: d(-20), dueDate: d(95), ownerId: "m2", memberIds: ["m2", "m4"], budget: 40000, createdAt: iso },
+    { id: "p4", orgId: "o1", methodology: "kanban", wipLimits: {}, name: "Q3 Marketing Campaign", key: "MKT", description: "Launch campaign assets, landing pages and analytics for the Q3 product launch.", color: "#f59e0b", status: "completed", startDate: d(-80), dueDate: d(-12), ownerId: "m2", memberIds: ["m2", "m5", "m6"], budget: 12000, createdAt: iso },
+    { id: "p5", orgId: "o2", methodology: "waterfall", wipLimits: {}, name: "Lakeside Office Build", key: "LAKE", description: "Three-storey office building, from permits to handover.", color: "#14b8a6", status: "active", startDate: d(-60), dueDate: d(240), ownerId: "m8", memberIds: ["m8", "m9", "m10"], budget: 1850000, createdAt: iso },
+    { id: "p6", orgId: "o2", methodology: "kanban", wipLimits: { in_progress: 2 }, name: "Maintenance Requests", key: "FIX", description: "Incoming repair requests from building tenants.", color: "#f59e0b", status: "active", startDate: d(-30), dueDate: d(180), ownerId: "m8", memberIds: ["m8", "m10"], budget: 60000, createdAt: iso },
   ];
 
   const milestones: Milestone[] = [
@@ -87,11 +110,91 @@ export function createSeed(now = new Date()): SeedData {
     ["p4", "Ad creatives", "done", "high", "m5", -70, -45, 16, ["design"], "ms7"],
     ["p4", "Analytics dashboard setup", "done", "medium", "m2", -50, -30, 6, ["analytics"], "ms7"],
     ["p4", "Post-campaign report", "done", "low", "m2", -20, -12, 4, ["report"], null],
+    ["p1", "Analytics review of the old site", "done", "medium", "m2", -38, -33, 5, ["research"], null],
+    ["p1", "Competitor benchmark", "done", "low", "m5", -36, -28, 4, ["research"], null],
+    ["p1", "Footer & legal pages", "done", "medium", "m3", -6, -4, 5, ["frontend"], null],
+    ["p1", "Cookie consent banner", "done", "medium", "m3", -5, -2, 3, ["frontend"], null],
+    ["p2", "Biometric login", "done", "high", "m4", -30, -20, 12, ["backend"], null],
+    ["p2", "Dark theme", "done", "low", "m3", -24, -16, 8, ["frontend"], null],
+    ["p2", "Crash reporting", "done", "medium", "m4", -12, -4, 5, ["backend"], null],
+    ["p3", "Stakeholder interviews", "done", "high", "m2", -20, -12, 10, ["research"], null],
+    ["p3", "Current-state assessment", "done", "high", "m4", -14, -4, 16, ["docs"], null],
+    ["p5", "Site survey", "done", "high", "m10", -60, -48, 24, ["site"], null],
+    ["p5", "Building permit application", "done", "urgent", "m8", -55, -22, 30, ["permits"], null],
+    ["p5", "Floor plans", "in_progress", "high", "m9", -20, 12, 60, ["design"], null],
+    ["p5", "Structural calculations", "todo", "high", "m10", 5, 25, 40, ["engineering"], null],
+    ["p5", "Foundation works", "backlog", "high", "m10", 41, 75, 120, ["site"], null],
+    ["p5", "Final inspection", "backlog", "medium", "m8", 215, 225, 8, ["permits"], null],
+    ["p6", "Heating fault, building B", "in_progress", "urgent", "m10", -2, 1, 6, ["heating"], null],
+    ["p6", "Replace lobby lighting", "todo", "low", "m10", 1, 9, 5, ["electrical"], null],
+    ["p6", "Repair parking gate", "done", "medium", "m10", -9, -5, 4, ["access"], null],
   ];
+
+  const sprints: Sprint[] = [
+    { id: "s1", projectId: "p1", name: "Sprint 1", goal: "Know where the current site falls short", startDate: d(-38), endDate: d(-25), status: "completed", committedPoints: 11, completedPoints: 8 },
+    { id: "s2", projectId: "p1", name: "Sprint 2", goal: "Agree on the design system", startDate: d(-24), endDate: d(-11), status: "completed", committedPoints: 13, completedPoints: 11 },
+    { id: "s3", projectId: "p1", name: "Sprint 3", goal: "Core marketing pages ready for review", startDate: d(-6), endDate: d(7), status: "active", committedPoints: 0, completedPoints: 0 },
+    { id: "s4", projectId: "p1", name: "Sprint 4", goal: "Blog and search readiness", startDate: d(8), endDate: d(21), status: "planned", committedPoints: 0, completedPoints: 0 },
+  ];
+
+  const phase = (id: string, projectId: string, order: number, name: string, deliverable: string, from: number, to: number, approvedById: string | null = null): Phase => ({
+    id,
+    projectId,
+    name,
+    deliverable,
+    startDate: d(from),
+    dueDate: d(to),
+    order,
+    approvedAt: approvedById ? addDays(now, to).toISOString() : null,
+    approvedById,
+  });
+  const phases: Phase[] = [
+    phase("ph1", "p3", 1, "Discovery", "Approved current-state report", -20, -3, "m2"),
+    phase("ph2", "p3", 2, "Design", "Signed-off target architecture", -2, 20),
+    phase("ph3", "p3", 3, "Migration", "All workloads running in the new warehouse", 21, 60),
+    phase("ph4", "p3", 4, "Validation", "Reports reconciled against the old system", 61, 80),
+    phase("ph5", "p3", 5, "Cutover", "Legacy jobs switched off", 81, 95),
+    phase("ph6", "p5", 1, "Permits", "Building permit granted", -60, -21, "m8"),
+    phase("ph7", "p5", 2, "Design", "Plans ready for construction", -20, 40),
+    phase("ph8", "p5", 3, "Construction", "Building shell and interior complete", 41, 210),
+    phase("ph9", "p5", 4, "Handover", "Inspection passed and keys handed over", 211, 240),
+  ];
+
+  // title -> [type, story points, sprint, phase]
+  const plan: Record<string, [TaskType, number | null, string | null, string | null]> = {
+    "Analytics review of the old site": ["task", 5, "s1", null],
+    "Competitor benchmark": ["task", 3, "s1", null],
+    "Audit current site content": ["task", 3, "s2", null],
+    "Create design tokens & typography scale": ["story", 8, "s2", null],
+    "Homepage hero & navigation": ["story", 5, "s3", null],
+    "Pricing page layout": ["story", 5, "s3", null],
+    "Illustration set for features": ["task", 3, "s3", null],
+    "Fix broken links from migration": ["bug", 2, "s3", null],
+    "Footer & legal pages": ["story", 3, "s3", null],
+    "Cookie consent banner": ["story", 2, "s3", null],
+    "Blog template with MDX": ["story", 5, "s4", null],
+    "SEO metadata & sitemap": ["task", 3, "s4", null],
+    "Stakeholder review session": ["task", 1, null, null],
+    "Accessibility audit (WCAG AA)": ["task", 5, null, null],
+    "Crash on Android 12 when opening camera": ["bug", null, null, null],
+    "Stakeholder interviews": ["task", null, null, "ph1"],
+    "Current-state assessment": ["task", null, null, "ph1"],
+    "Inventory legacy ETL jobs": ["task", null, null, "ph2"],
+    "Choose warehouse vendor": ["task", null, null, "ph2"],
+    "Define data retention policy": ["task", null, null, "ph3"],
+    "Migration runbook": ["task", null, null, "ph3"],
+    "Site survey": ["task", null, null, "ph6"],
+    "Building permit application": ["task", null, null, "ph6"],
+    "Floor plans": ["task", null, null, "ph7"],
+    "Structural calculations": ["task", null, null, "ph7"],
+    "Foundation works": ["task", null, null, "ph8"],
+    "Final inspection": ["task", null, null, "ph9"],
+  };
 
   const orderBy: Record<string, number> = {};
   const tasks: Task[] = raw.map(([projectId, title, status, priority, assigneeId, s, due, est, labels, milestoneId], i) => {
     orderBy[status] = (orderBy[status] ?? 0) + 1;
+    const [type, storyPoints, sprintId, phaseId] = plan[title] ?? ["task", null, null, null];
     return {
       id: `t${i + 1}`,
       number: i + 1,
@@ -114,12 +217,16 @@ export function createSeed(now = new Date()): SeedData {
             ]
           : [],
       comments:
-        i % 4 === 1
+        i % 4 === 1 && i < 28
           ? [{ id: `c${i}`, authorId: "m2", body: "Let's keep this scoped tightly — ping me if it grows.", createdAt: subHours(now, 20 + i).toISOString() }]
           : [],
       milestoneId,
+      type,
+      storyPoints,
+      sprintId,
+      phaseId,
       order: orderBy[status]! * 1000,
-      createdAt: subDays(now, 40 - i).toISOString(),
+      createdAt: addDays(now, Math.min(-1, s - 2)).toISOString(),
       completedAt: status === "done" ? addDays(now, due).toISOString() : null,
     };
   });
@@ -170,5 +277,5 @@ export function createSeed(now = new Date()): SeedData {
     { id: "a5", memberId: "m1", projectId: "p2", message: "created project “Mobile App v2”", at: subDays(now, 14).toISOString() },
   ];
 
-  return { members, projects, tasks, milestones, timeEntries, expenses, risks, activities, nextTaskNumber: tasks.length + 1 };
+  return { organizations, members, projects, tasks, milestones, sprints, phases, timeEntries, expenses, risks, activities, nextTaskNumber: tasks.length + 1 };
 }

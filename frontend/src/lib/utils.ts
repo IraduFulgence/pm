@@ -46,6 +46,8 @@ export function initials(name: string) {
     .join("");
 }
 
+export const CURRENCIES = ["EUR", "USD", "GBP", "CHF", "RWF", "KES", "NGN", "ZAR"];
+
 export function fmtMoney(amount: number, currency = "EUR") {
   try {
     return new Intl.NumberFormat(undefined, { style: "currency", currency, maximumFractionDigits: 0 }).format(amount);

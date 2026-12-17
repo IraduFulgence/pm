@@ -4,27 +4,50 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { Backlog } from "@/components/agile/Backlog";
+import { Insights } from "@/components/agile/Insights";
+import { SprintBoard } from "@/components/agile/SprintBoard";
 import { Budget } from "@/components/modules/Budget";
 import { Gantt } from "@/components/modules/Gantt";
 import { Milestones } from "@/components/modules/Milestones";
+import { Phases } from "@/components/modules/Phases";
 import { Risks } from "@/components/modules/Risks";
 import { KanbanBoard } from "@/components/tasks/KanbanBoard";
 import { TaskFilterBar, useTaskFilters } from "@/components/tasks/TaskFilters";
 import { TaskTable } from "@/components/tasks/TaskTable";
 import { Avatar, Badge, Button, Card, Empty, Progress, Stat } from "@/components/ui";
+import { methodologyOf } from "@/lib/methodology";
+import type { Project } from "@/lib/types";
 import { TASK_STATUSES, cn, daysUntil, fmtDate, fmtMoney, pct, projectStatusMeta } from "@/lib/utils";
+import { usePermissions } from "@/store/useAuth";
 import { useStore } from "@/store/useStore";
 import { useUI } from "@/store/useUI";
 
-const TABS = ["Board", "Overview", "List", "Timeline", "Milestones", "Budget", "Risks"] as const;
-type Tab = (typeof TABS)[number];
+type Tab = "Board" | "Backlog" | "Phases" | "Overview" | "List" | "Timeline" | "Milestones" | "Insights" | "Budget" | "Risks";
+
+/** The tabs that suit how the project is run. The first one opens by default. */
+function tabsFor(project: Project, canManage: boolean): Tab[] {
+  const { sprints, phases } = methodologyOf(project);
+  return [
+    ...(phases ? (["Phases"] as const) : []),
+    "Board",
+    ...(sprints ? (["Backlog"] as const) : []),
+    "Overview",
+    "List",
+    "Timeline",
+    "Milestones",
+    ...(phases && !sprints ? [] : (["Insights"] as const)),
+    ...(canManage ? (["Budget", "Risks"] as const) : []),
+  ];
+}
 
 export default function ProjectPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const s = useStore();
   const { openProjectModal, openNewTask } = useUI();
-  const [tab, setTab] = useState<Tab>("Board");
+  const { isAdmin, canManage } = usePermissions();
+  const [picked, setTab] = useState<Tab | null>(null);
   const { state, setState, filtered } = useTaskFilters(id);
   const project = s.projects.find((p) => p.id === id);
 
@@ -32,7 +55,7 @@ export default function ProjectPage() {
     return (
       <Empty
         title="Project not found"
-        hint="It may have been deleted."
+        hint="It may have been deleted, or you aren't assigned to it."
         action={
           <Link href="/projects" className="text-sm text-accent">
             Back to projects
@@ -42,6 +65,9 @@ export default function ProjectPage() {
     );
 
   const st = projectStatusMeta(project.status);
+  const methodology = methodologyOf(project);
+  const tabs = tabsFor(project, canManage);
+  const tab = picked && tabs.includes(picked) ? picked : tabs[0]!;
 
   return (
     <>
@@ -57,6 +83,7 @@ export default function ProjectPage() {
             <div className="flex items-center gap-2">
               <h1 className="truncate text-xl font-semibold tracking-tight sm:text-2xl">{project.name}</h1>
               <Badge className={st.cls}>{st.label}</Badge>
+              <Badge className="bg-surface-2 text-muted">{methodology.label}</Badge>
             </div>
             <p className="text-sm text-muted">
               {fmtDate(project.startDate, "MMM d, yyyy")} – {fmtDate(project.dueDate, "MMM d, yyyy")}
@@ -64,31 +91,37 @@ export default function ProjectPage() {
           </div>
         </div>
         <div className="flex gap-2 sm:ml-auto">
-          <Button variant="primary" onClick={() => openNewTask({ projectId: project.id })}>
-            <Plus size={16} /> Task
-          </Button>
-          <Button onClick={() => openProjectModal(project.id)}>
-            <Pencil size={14} /> Edit
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Delete project"
-            onClick={() => {
-              if (confirm(`Delete “${project.name}” and all of its tasks, milestones, expenses and risks?`)) {
-                s.deleteProject(project.id);
-                router.push("/projects");
-              }
-            }}
-          >
-            <Trash2 size={16} />
-          </Button>
+          {canManage && (
+            <>
+              <Button variant="primary" onClick={() => openNewTask({ projectId: project.id })}>
+                <Plus size={16} /> Task
+              </Button>
+              <Button onClick={() => openProjectModal(project.id)}>
+                <Pencil size={14} /> Edit
+              </Button>
+            </>
+          )}
+          {isAdmin && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Delete project"
+              onClick={() => {
+                if (confirm(`Delete “${project.name}” and all of its tasks, milestones, expenses and risks?`)) {
+                  s.deleteProject(project.id);
+                  router.push("/projects");
+                }
+              }}
+            >
+              <Trash2 size={16} />
+            </Button>
+          )}
         </div>
       </div>
 
       <div className="scroll-thin -mx-4 mb-5 overflow-x-auto border-b border-line px-4 sm:mx-0 sm:px-0">
         <div className="flex gap-1">
-          {TABS.map((t) => (
+          {tabs.map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
@@ -107,9 +140,16 @@ export default function ProjectPage() {
       {tab === "Board" && (
         <>
           <TaskFilterBar state={state} setState={setState} showProject={false} />
-          <KanbanBoard tasks={filtered} projectId={project.id} showProject={false} />
+          {methodology.sprints ? (
+            <SprintBoard projectId={project.id} tasks={filtered} onPlan={() => setTab("Backlog")} />
+          ) : (
+            <KanbanBoard tasks={filtered} newTask={{ projectId: project.id }} wipLimits={methodology.wip ? project.wipLimits : undefined} showProject={false} />
+          )}
         </>
       )}
+      {tab === "Backlog" && <Backlog projectId={project.id} />}
+      {tab === "Phases" && <Phases projectId={project.id} />}
+      {tab === "Insights" && <Insights project={project} />}
       {tab === "List" && (
         <>
           <TaskFilterBar state={state} setState={setState} showProject={false} />
@@ -126,6 +166,7 @@ export default function ProjectPage() {
 
 function Overview({ projectId }: { projectId: string }) {
   const s = useStore();
+  const { canManage } = usePermissions();
   const project = s.projects.find((p) => p.id === projectId)!;
   const tasks = s.tasks.filter((t) => t.projectId === projectId);
   const done = tasks.filter((t) => t.status === "done").length;
@@ -138,10 +179,12 @@ function Overview({ projectId }: { projectId: string }) {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className={cn("grid grid-cols-2 gap-3", canManage ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
         <Stat label="Progress" value={`${pct(done, tasks.length)}%`} hint={`${done} of ${tasks.length} tasks done`} />
         <Stat label="Time" value={`${hours.toFixed(0)}h`} hint={`of ${estimate}h estimated`} />
-        <Stat label="Budget used" value={`${pct(spent, project.budget)}%`} hint={`${fmtMoney(spent, s.settings.currency)} of ${fmtMoney(project.budget, s.settings.currency)}`} />
+        {canManage && (
+          <Stat label="Budget used" value={`${pct(spent, project.budget)}%`} hint={`${fmtMoney(spent, s.settings.currency)} of ${fmtMoney(project.budget, s.settings.currency)}`} />
+        )}
         <Stat
           label="Schedule"
           value={project.status === "completed" ? "Done" : left === null ? "—" : left < 0 ? `${-left}d late` : `${left}d`}
@@ -199,7 +242,7 @@ function Overview({ projectId }: { projectId: string }) {
                   <Avatar member={m} size={32} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">
-                      {m.name} {m.id === project.ownerId && <Badge className="ml-1 bg-accent/10 text-accent">Owner</Badge>}
+                      {m.name} {m.id === project.ownerId && <Badge className="ml-1 bg-accent/10 text-accent">Manager</Badge>}
                     </p>
                     <p className="text-xs text-muted">{m.title}</p>
                   </div>

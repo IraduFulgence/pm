@@ -33,7 +33,7 @@ export function Button({
 
 /* ---------------- Form fields ---------------- */
 const fieldCls =
-  "w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm outline-none placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/20";
+  "w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm outline-none placeholder:text-muted disabled:cursor-not-allowed disabled:opacity-60 focus:border-accent focus:ring-2 focus:ring-accent/20";
 
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={cn(fieldCls, "h-9 py-0", props.className)} />;
@@ -124,6 +124,15 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
         {subtitle && <p className="mt-0.5 text-sm text-muted">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+/* ---------------- Full-page loading ---------------- */
+export function Spinner() {
+  return (
+    <div className="flex min-h-dvh items-center justify-center">
+      <div className="h-6 w-6 animate-spin rounded-full border-2 border-line border-t-accent" role="status" aria-label="Loading" />
     </div>
   );
 }

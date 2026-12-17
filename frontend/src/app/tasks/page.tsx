@@ -6,10 +6,12 @@ import { KanbanBoard } from "@/components/tasks/KanbanBoard";
 import { TaskFilterBar, useTaskFilters } from "@/components/tasks/TaskFilters";
 import { TaskTable } from "@/components/tasks/TaskTable";
 import { Button, PageHeader, Segmented } from "@/components/ui";
+import { usePermissions } from "@/store/useAuth";
 import { useUI } from "@/store/useUI";
 
 export default function TasksPage() {
   const { state, setState, filtered } = useTaskFilters();
+  const { canManage } = usePermissions();
   const openNewTask = useUI((s) => s.openNewTask);
   const [view, setView] = useState<"board" | "grouped" | "flat">("board");
   const [hideDone, setHideDone] = useState(false);
@@ -21,7 +23,7 @@ export default function TasksPage() {
         title="Tasks"
         subtitle={
           view === "board"
-            ? "Drag tasks between columns to change their status. On touch screens, press and hold a card, then drag."
+            ? `Drag ${canManage ? "tasks" : "your own tasks"} between columns to change their status. On touch screens, press and hold a card, then drag.`
             : `${tasks.length} task${tasks.length === 1 ? "" : "s"}`
         }
         actions={
@@ -41,9 +43,11 @@ export default function TasksPage() {
                 Hide done
               </label>
             )}
-            <Button variant="primary" className="hidden sm:inline-flex" onClick={() => openNewTask()}>
-              <Plus size={16} /> New task
-            </Button>
+            {canManage && (
+              <Button variant="primary" className="hidden sm:inline-flex" onClick={() => openNewTask()}>
+                <Plus size={16} /> New task
+              </Button>
+            )}
           </>
         }
       />

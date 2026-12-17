@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Segmented } from "@/components/ui";
 import type { Task } from "@/lib/types";
 import { cn, parseDate, toISODate } from "@/lib/utils";
+import { usePermissions } from "@/store/useAuth";
 import { taskKeyOf, useStore } from "@/store/useStore";
 import { useUI } from "@/store/useUI";
 
@@ -193,6 +194,7 @@ export function Gantt({ projectId }: { projectId?: string }) {
 
 function Bar({ task, color, left, px, onOpen }: { task: Task; color: string; left: number; px: number; onOpen: () => void }) {
   const updateTask = useStore((s) => s.updateTask);
+  const { canManage } = usePermissions();
   const [drag, setDrag] = useState<{ mode: "move" | "resize"; startX: number; dx: number } | null>(null);
   const span = differenceInCalendarDays(parseDate(task.dueDate)!, parseDate(task.startDate)!) + 1;
   const deltaDays = drag ? Math.round(drag.dx / px) : 0;
@@ -201,6 +203,7 @@ function Bar({ task, color, left, px, onOpen }: { task: Task; color: string; lef
 
   const onDown = (mode: "move" | "resize") => (e: React.PointerEvent) => {
     e.stopPropagation();
+    if (!canManage) return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     setDrag({ mode, startX: e.clientX, dx: 0 });
   };
@@ -228,15 +231,17 @@ function Bar({ task, color, left, px, onOpen }: { task: Task; color: string; lef
       onPointerMove={onMove}
       onPointerUp={onUp}
       onPointerCancel={() => setDrag(null)}
+      onClick={canManage ? undefined : onOpen}
       className={cn(
-        "absolute top-1.5 flex h-6 cursor-grab touch-none items-center overflow-hidden rounded-md text-[11px] font-medium text-white shadow-sm select-none active:cursor-grabbing",
+        "absolute top-1.5 flex h-6 items-center overflow-hidden rounded-md text-[11px] font-medium text-white shadow-sm select-none",
+        canManage ? "cursor-grab touch-none active:cursor-grabbing" : "cursor-pointer",
         drag && "z-20 ring-2 ring-accent/50",
       )}
       style={{ left, width: w, transform: `translateX(${l - left}px)`, background: color, opacity: done ? 0.55 : 1 }}
       title={`${task.title}: ${task.startDate} → ${task.dueDate}`}
     >
       <span className="truncate px-2">{task.title}</span>
-      <span onPointerDown={onDown("resize")} className="absolute inset-y-0 right-0 w-2.5 cursor-ew-resize bg-black/15" aria-label="Resize" />
+      {canManage && <span onPointerDown={onDown("resize")} className="absolute inset-y-0 right-0 w-2.5 cursor-ew-resize bg-black/15" aria-label="Resize" />}
     </div>
   );
 }

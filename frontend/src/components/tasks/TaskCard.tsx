@@ -1,6 +1,7 @@
 "use client";
 
 import { CalendarDays, CheckSquare, MessageSquare } from "lucide-react";
+import { TaskTypeIcon } from "@/components/tasks/TaskTypeIcon";
 import { Avatar, Badge } from "@/components/ui";
 import type { Task } from "@/lib/types";
 import { cn, daysUntil, fmtDate, isOverdue, priorityMeta } from "@/lib/utils";
@@ -26,6 +27,7 @@ export function TaskCard({ task, dragging, overlay, showProject = true }: { task
     >
       <div className="mb-1.5 flex items-center gap-1.5 text-[11px] text-muted">
         {showProject && project && <span className="h-2 w-2 rounded-sm" style={{ background: project.color }} />}
+        <TaskTypeIcon type={task.type} size={13} />
         <span className="font-mono">{taskKeyOf(task, projects)}</span>
         <Badge className={cn("ml-auto", pr.cls)}>{pr.label}</Badge>
       </div>
@@ -56,6 +58,11 @@ export function TaskCard({ task, dragging, overlay, showProject = true }: { task
           <span className="flex items-center gap-1">
             <MessageSquare size={12} />
             {task.comments.length}
+          </span>
+        )}
+        {task.storyPoints !== null && (
+          <span title="Story points" className="rounded bg-surface-2 px-1.5 font-medium text-fg">
+            {task.storyPoints}
           </span>
         )}
         <span className="ml-auto">

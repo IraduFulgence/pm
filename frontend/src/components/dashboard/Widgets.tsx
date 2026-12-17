@@ -217,7 +217,7 @@ function ActivityWidget() {
             <Avatar member={m} size={24} />
             <div className="min-w-0">
               <p className="leading-snug">
-                <span className="font-medium">{m?.name.split(" ")[0] ?? "Someone"}</span> <span className="text-muted">{a.message}</span>
+                <span className="font-medium">{m?.name.split(" ")[0] ?? "Platform or former member"}</span> <span className="text-muted">{a.message}</span>
               </p>
               <p className="text-[11px] text-muted">{formatDistanceToNow(new Date(a.at), { addSuffix: true })}</p>
             </div>

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { CalendarDays } from "lucide-react";
 import { AvatarStack, Badge, Progress } from "@/components/ui";
 import type { Project } from "@/lib/types";
+import { methodologyOf } from "@/lib/methodology";
 import { daysUntil, fmtDate, pct, projectStatusMeta } from "@/lib/utils";
 import { useStore } from "@/store/useStore";
 
@@ -33,7 +34,7 @@ export function ProjectCard({ project }: { project: Project }) {
       </div>
       <div className="mt-4 flex items-center justify-between text-xs text-muted">
         <span>
-          {done}/{total} tasks
+          {methodologyOf(project).label}, {done}/{total} tasks
         </span>
         <span className="font-medium text-fg">{progress}%</span>
       </div>

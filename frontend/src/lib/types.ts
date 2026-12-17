@@ -1,9 +1,24 @@
 export type ID = string;
 
-export type Role = "Admin" | "Project Manager" | "Member" | "Viewer";
+/** Same values as the backend's `Role` enum. */
+export type Role = "super_admin" | "admin" | "project_manager" | "staff";
+
+export type PlanId = "starter" | "business" | "enterprise";
+
+/** A customer renting a space on the platform. All its people and projects stay inside it. */
+export interface Organization {
+  id: ID;
+  name: string;
+  plan: PlanId;
+  status: "active" | "suspended";
+  currency: string;
+  weekStartsOn: 0 | 1;
+  createdAt: string;
+}
 
 export interface Member {
   id: ID;
+  orgId: ID | null; // null for super admins, who belong to the platform
   name: string;
   email: string;
   role: Role;
@@ -14,8 +29,13 @@ export interface Member {
 
 export type ProjectStatus = "planning" | "active" | "on_hold" | "completed";
 
+export type Methodology = "scrum" | "kanban" | "waterfall" | "hybrid";
+
 export interface Project {
   id: ID;
+  orgId: ID;
+  methodology: Methodology;
+  wipLimits: Partial<Record<TaskStatus, number>>; // Kanban: most tasks allowed per column
   name: string;
   key: string; // short code, e.g. "WEB"
   description: string;
@@ -30,6 +50,7 @@ export interface Project {
 }
 
 export type TaskStatus = "backlog" | "todo" | "in_progress" | "review" | "done";
+export type TaskType = "story" | "task" | "bug";
 export type Priority = "low" | "medium" | "high" | "urgent";
 
 export interface Subtask {
@@ -61,9 +82,40 @@ export interface Task {
   subtasks: Subtask[];
   comments: Comment[];
   milestoneId: ID | null;
+  type: TaskType;
+  storyPoints: number | null;
+  sprintId: ID | null; // null = product backlog
+  phaseId: ID | null;
   order: number; // position within its status column
   createdAt: string;
   completedAt: string | null;
+}
+
+/** Scrum: a fixed period of work. One per project is active at a time. */
+export interface Sprint {
+  id: ID;
+  projectId: ID;
+  name: string;
+  goal: string;
+  startDate: string;
+  endDate: string;
+  status: "planned" | "active" | "completed";
+  // Recorded when the sprint completes, because unfinished tasks then move on
+  committedPoints: number;
+  completedPoints: number;
+}
+
+/** Waterfall: a stage that must be approved before the next one starts. */
+export interface Phase {
+  id: ID;
+  projectId: ID;
+  name: string;
+  deliverable: string;
+  startDate: string;
+  dueDate: string;
+  order: number;
+  approvedAt: string | null;
+  approvedById: ID | null;
 }
 
 export interface Milestone {
@@ -133,8 +185,9 @@ export type WidgetId =
   | "risks";
 
 export interface Settings {
-  workspaceName: string;
+  workspaceName: string; // name, currency and week start come from the open organization
   currentUserId: ID;
+  activeOrgId: ID | null; // the organization a super admin has opened
   theme: "light" | "dark" | "system";
   currency: string;
   weekStartsOn: 0 | 1;

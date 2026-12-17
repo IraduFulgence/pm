@@ -3,11 +3,13 @@
 import { create } from "zustand";
 import type { ID, TaskStatus } from "@/lib/types";
 
-interface NewTaskDefaults {
+export interface NewTaskDefaults {
   projectId?: ID;
   status?: TaskStatus;
   dueDate?: string;
   milestoneId?: ID;
+  sprintId?: ID;
+  phaseId?: ID;
 }
 
 interface UIState {
@@ -36,9 +38,16 @@ interface UIState {
   /** Board / list project filter shared across views */
   projectFilter: ID | "all";
   setProjectFilter: (v: ID | "all") => void;
+
+  /** Short message shown at the bottom of the screen, e.g. why a move was refused */
+  notice: string | null;
+  notify: (message: string | null) => void;
+
+  /** Close everything and clear filters (used on sign-out) */
+  reset: () => void;
 }
 
-export const useUI = create<UIState>((set) => ({
+export const useUI = create<UIState>((set, _get, store) => ({
   openTaskId: null,
   openTask: (id) => set({ openTaskId: id }),
   newTask: false,
@@ -53,4 +62,7 @@ export const useUI = create<UIState>((set) => ({
   setSearchOpen: (v) => set({ searchOpen: v }),
   projectFilter: "all",
   setProjectFilter: (v) => set({ projectFilter: v }),
+  notice: null,
+  notify: (message) => set({ notice: message }),
+  reset: () => set(store.getInitialState(), true),
 }));

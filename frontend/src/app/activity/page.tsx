@@ -47,7 +47,7 @@ export default function ActivityPage() {
                     <Avatar member={m} size={28} />
                     <div className="min-w-0 flex-1">
                       <p>
-                        <span className="font-medium">{m?.name ?? "Someone"}</span> <span className="text-muted">{a.message}</span>
+                        <span className="font-medium">{m?.name ?? "Platform or former member"}</span> <span className="text-muted">{a.message}</span>
                       </p>
                       {p && (
                         <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted">

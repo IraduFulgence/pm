@@ -4,8 +4,11 @@ import { addDays } from "date-fns";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button, Field, Input, Modal, Select, Textarea } from "@/components/ui";
-import type { Project, ProjectStatus } from "@/lib/types";
-import { PROJECT_COLORS, PROJECT_STATUSES, cn, toISODate } from "@/lib/utils";
+import { METHODOLOGIES, WIP_STATUSES, methodologyOf } from "@/lib/methodology";
+import type { Methodology, Project, ProjectStatus, TaskStatus } from "@/lib/types";
+import { isManager } from "@/lib/permissions";
+import { PROJECT_COLORS, PROJECT_STATUSES, cn, statusLabel, toISODate } from "@/lib/utils";
+import { usePermissions } from "@/store/useAuth";
 import { useStore } from "@/store/useStore";
 import { useUI } from "@/store/useUI";
 
@@ -23,6 +26,8 @@ function ProjectForm({ project, onDone }: { project?: Project; onDone: () => voi
   const members = useStore((s) => s.members);
   const me = useStore((s) => s.settings.currentUserId);
   const { addProject, updateProject } = useStore();
+  const { isAdmin } = usePermissions();
+  const managers = members.filter((m) => isManager(m) || m.id === project?.ownerId);
   const router = useRouter();
 
   const [form, setForm] = useState(() => ({
@@ -33,11 +38,18 @@ function ProjectForm({ project, onDone }: { project?: Project; onDone: () => voi
     status: project?.status ?? ("planning" as ProjectStatus),
     startDate: project?.startDate ?? toISODate(new Date()),
     dueDate: project?.dueDate ?? toISODate(addDays(new Date(), 30)),
-    ownerId: project?.ownerId ?? me,
-    memberIds: project?.memberIds ?? [me],
+    ownerId: project?.ownerId ?? managers.find((m) => m.id === me)?.id ?? managers[0]?.id ?? "",
+    memberIds: project?.memberIds ?? [],
+    methodology: project?.methodology ?? ("scrum" as Methodology),
+    wipLimits: project?.wipLimits ?? {},
     budget: String(project?.budget ?? ""),
   }));
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setForm((f) => ({ ...f, [k]: v }));
+
+  const setLimit = (id: TaskStatus, limit: number) => {
+    const rest = Object.fromEntries(Object.entries(form.wipLimits).filter(([k]) => k !== id));
+    set("wipLimits", limit > 0 ? { ...rest, [id]: limit } : rest);
+  };
 
   const autoKey = (name: string) =>
     name
@@ -71,6 +83,33 @@ function ProjectForm({ project, onDone }: { project?: Project; onDone: () => voi
       <Field label="Project name" className="sm:col-span-2">
         <Input autoFocus required value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="e.g. Customer Portal" />
       </Field>
+      <fieldset className="sm:col-span-2">
+        <legend className="mb-1.5 text-xs font-medium text-muted">How the team works</legend>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {METHODOLOGIES.map((m) => (
+            <label
+              key={m.id}
+              className={cn(
+                "cursor-pointer rounded-lg border px-3 py-2 has-focus-visible:ring-2 has-focus-visible:ring-accent/40",
+                form.methodology === m.id ? "border-accent bg-accent/10" : "border-line hover:bg-surface-2",
+              )}
+            >
+              <input type="radio" name="methodology" value={m.id} checked={form.methodology === m.id} onChange={() => set("methodology", m.id)} className="sr-only" />
+              <span className="block text-sm font-medium">{m.label}</span>
+              <span className="block text-xs text-muted">{m.summary}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {methodologyOf(form).wip && (
+        <div className="grid grid-cols-3 gap-3 sm:col-span-2">
+          {WIP_STATUSES.map((id) => (
+            <Field key={id} label={`${statusLabel(id)} limit`}>
+              <Input type="number" min={1} value={form.wipLimits[id] ?? ""} onChange={(e) => setLimit(id, Number(e.target.value))} placeholder="None" />
+            </Field>
+          ))}
+        </div>
+      )}
       <Field label="Key (used in task IDs)">
         <Input value={form.key} onChange={(e) => set("key", e.target.value.toUpperCase())} placeholder={autoKey(form.name)} maxLength={6} />
       </Field>
@@ -89,9 +128,9 @@ function ProjectForm({ project, onDone }: { project?: Project; onDone: () => voi
       <Field label="Due date">
         <Input type="date" value={form.dueDate} onChange={(e) => set("dueDate", e.target.value)} />
       </Field>
-      <Field label="Owner">
-        <Select value={form.ownerId} onChange={(e) => set("ownerId", e.target.value)}>
-          {members.map((m) => (
+      <Field label="Project manager">
+        <Select disabled={!isAdmin} value={form.ownerId} onChange={(e) => set("ownerId", e.target.value)}>
+          {managers.map((m) => (
             <option key={m.id} value={m.id}>
               {m.name}
             </option>

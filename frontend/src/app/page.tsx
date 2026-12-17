@@ -19,18 +19,22 @@ import { WIDGETS } from "@/components/dashboard/Widgets";
 import { Button, Card, PageHeader } from "@/components/ui";
 import type { WidgetId } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { usePermissions } from "@/store/useAuth";
 import { DEFAULT_WIDGETS, useStore } from "@/store/useStore";
+
+const MANAGER_WIDGETS: WidgetId[] = ["workload", "risks"];
 
 export default function DashboardPage() {
   const settings = useStore((s) => s.settings);
-  const me = useStore((s) => s.members.find((m) => m.id === s.settings.currentUserId));
+  const { user: me, canManage } = usePermissions();
   const { setWidgetOrder, toggleWidget, updateSettings } = useStore();
   const [customize, setCustomize] = useState(false);
   const [activeId, setActiveId] = useState<WidgetId | null>(null);
 
   // Include any widgets added in newer versions that aren't in the saved order yet
   const order = [...settings.dashboardWidgets, ...DEFAULT_WIDGETS.filter((w) => !settings.dashboardWidgets.includes(w))];
-  const visible = order.filter((w) => !settings.hiddenWidgets.includes(w));
+  const allowed = order.filter((w) => canManage || !MANAGER_WIDGETS.includes(w));
+  const visible = allowed.filter((w) => !settings.hiddenWidgets.includes(w));
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
@@ -70,7 +74,7 @@ export default function DashboardPage() {
             </Button>
           </div>
           <div className="flex flex-wrap gap-2">
-            {order.map((id) => {
+            {allowed.map((id) => {
               const hidden = settings.hiddenWidgets.includes(id);
               return (
                 <button

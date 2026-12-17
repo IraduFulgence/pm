@@ -20,8 +20,9 @@ import { Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { ID, Task, TaskStatus } from "@/lib/types";
 import { TASK_STATUSES, cn } from "@/lib/utils";
+import { usePermissions } from "@/store/useAuth";
 import { sortByOrder, useStore } from "@/store/useStore";
-import { useUI } from "@/store/useUI";
+import { useUI, type NewTaskDefaults } from "@/store/useUI";
 import { TaskCard } from "./TaskCard";
 
 type Columns = Record<TaskStatus, ID[]>;
@@ -38,7 +39,22 @@ function buildColumns(tasks: Task[]): Columns {
  * - Mobile/tablet: press and hold a card (~200ms) then drag; columns scroll horizontally with snap.
  * - Keyboard: focus a card, press Space to pick up, arrows to move, Space to drop.
  */
-export function KanbanBoard({ tasks, projectId, showProject = true }: { tasks: Task[]; projectId?: ID; showProject?: boolean }) {
+export function KanbanBoard({
+  tasks,
+  newTask,
+  wipLimits = {},
+  hideBacklog = false,
+  showProject = true,
+}: {
+  tasks: Task[];
+  /** Preset fields for tasks added from a column */
+  newTask?: NewTaskDefaults;
+  /** Most tasks allowed per column; columns over their limit are highlighted */
+  wipLimits?: Partial<Record<TaskStatus, number>>;
+  /** Sprints have no backlog column */
+  hideBacklog?: boolean;
+  showProject?: boolean;
+}) {
   const moveTask = useStore((s) => s.moveTask);
   const openTask = useUI((s) => s.openTask);
   const byId = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);
@@ -121,7 +137,7 @@ export function KanbanBoard({ tasks, projectId, showProject = true }: { tasks: T
       }}
     >
       <div className="scroll-thin -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:snap-none lg:px-0">
-        {TASK_STATUSES.map((s) => (
+        {TASK_STATUSES.filter((s) => !hideBacklog || s.id !== "backlog").map((s) => (
           <Column
             key={s.id}
             status={s.id}
@@ -129,7 +145,8 @@ export function KanbanBoard({ tasks, projectId, showProject = true }: { tasks: T
             dot={s.dot}
             ids={columns[s.id]}
             byId={byId}
-            projectId={projectId}
+            newTask={newTask}
+            limit={wipLimits[s.id]}
             showProject={showProject}
             onOpen={openTask}
           />
@@ -148,7 +165,8 @@ function Column({
   dot,
   ids,
   byId,
-  projectId,
+  newTask,
+  limit,
   showProject,
   onOpen,
 }: {
@@ -157,28 +175,44 @@ function Column({
   dot: string;
   ids: ID[];
   byId: Map<ID, Task>;
-  projectId?: ID;
+  newTask?: NewTaskDefaults;
+  limit?: number;
   showProject: boolean;
   onOpen: (id: ID) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: status });
   const openNewTask = useUI((s) => s.openNewTask);
+  const { canManage, canWorkOn } = usePermissions();
+  const over = limit !== undefined && ids.length > limit;
   const hours = ids.reduce((sum, id) => sum + (byId.get(id)?.estimateHours ?? 0), 0);
 
   return (
-    <section className="flex w-[85vw] max-w-[320px] shrink-0 snap-center flex-col rounded-xl bg-surface-2/70 sm:w-72 lg:w-auto lg:min-w-[200px] lg:flex-1">
+    <section
+      className={cn(
+        "flex w-[85vw] max-w-[320px] shrink-0 snap-center flex-col rounded-xl bg-surface-2/70 sm:w-72 lg:w-auto lg:min-w-[200px] lg:flex-1",
+        over && "ring-2 ring-rose-500/60 ring-inset",
+      )}
+    >
       <header className="flex items-center gap-2 px-3 pt-3 pb-2">
         <span className={cn("h-2 w-2 rounded-full", dot)} />
-        <h3 className="text-sm font-semibold">{label}</h3>
-        <span className="rounded-md bg-surface px-1.5 text-xs text-muted">{ids.length}</span>
-        {hours > 0 && <span className="text-[11px] text-muted">{hours}h</span>}
-        <button
-          onClick={() => openNewTask({ status, projectId })}
-          className="ml-auto rounded-md p-1 text-muted hover:bg-surface hover:text-fg"
-          aria-label={`Add task to ${label}`}
+        <h3 className="text-sm font-semibold whitespace-nowrap">{label}</h3>
+        <span
+          title={limit ? `Limit of ${limit} tasks${over ? ", exceeded" : ""}` : undefined}
+          className={cn("rounded-md bg-surface px-1.5 text-xs whitespace-nowrap text-muted", over && "bg-rose-600 font-medium text-white")}
         >
-          <Plus size={16} />
-        </button>
+          {ids.length}
+          {limit !== undefined && ` / ${limit}`}
+        </span>
+        {hours > 0 && limit === undefined && <span className="text-[11px] text-muted">{hours}h</span>}
+        {canManage && (
+          <button
+            onClick={() => openNewTask({ ...newTask, status })}
+            className="ml-auto rounded-md p-1 text-muted hover:bg-surface hover:text-fg"
+            aria-label={`Add task to ${label}`}
+          >
+            <Plus size={16} />
+          </button>
+        )}
       </header>
       <SortableContext id={status} items={ids} strategy={verticalListSortingStrategy}>
         <div
@@ -190,7 +224,7 @@ function Column({
         >
           {ids.map((id) => {
             const t = byId.get(id);
-            return t ? <SortableCard key={id} task={t} showProject={showProject} onOpen={onOpen} /> : null;
+            return t ? <SortableCard key={id} task={t} movable={canWorkOn(t)} showProject={showProject} onOpen={onOpen} /> : null;
           })}
           {ids.length === 0 && (
             <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-line py-8 text-xs text-muted">Drop tasks here</div>
@@ -201,20 +235,25 @@ function Column({
   );
 }
 
-function SortableCard({ task, showProject, onOpen }: { task: Task; showProject: boolean; onOpen: (id: ID) => void }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: task.id, data: { status: task.status } });
+function SortableCard({ task, movable, showProject, onOpen }: { task: Task; movable: boolean; showProject: boolean; onOpen: (id: ID) => void }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: task.id,
+    data: { status: task.status },
+    disabled: { draggable: !movable },
+  });
   return (
     <div
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition, touchAction: "manipulation" }}
       {...attributes}
+      aria-disabled={undefined} // locked for dragging, but it still opens
       {...listeners}
       onClick={() => onOpen(task.id)}
       onKeyDown={(e) => {
         listeners?.onKeyDown?.(e);
         if (e.key === "Enter") onOpen(task.id);
       }}
-      className="cursor-grab rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-accent active:cursor-grabbing"
+      className={cn("rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-accent", movable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer")}
     >
       <TaskCard task={task} dragging={isDragging} showProject={showProject} />
     </div>

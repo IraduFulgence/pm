@@ -159,7 +159,7 @@ function RiskModal({ risk, projectId, onClose }: { risk?: Risk; projectId?: stri
     probability: risk?.probability ?? ("medium" as RiskLevel),
     impact: risk?.impact ?? ("medium" as RiskLevel),
     status: risk?.status ?? ("open" as RiskStatus),
-    ownerId: risk?.ownerId ?? s.settings.currentUserId,
+    ownerId: risk?.ownerId ?? s.members.find((m) => m.id === s.settings.currentUserId)?.id ?? "",
     mitigation: risk?.mitigation ?? "",
     projectId: risk?.projectId ?? projectId ?? s.projects[0]?.id ?? "",
   });
