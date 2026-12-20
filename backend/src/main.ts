@@ -10,7 +10,7 @@ async function bootstrap() {
   // Comma-separated list of frontend addresses
   const origins = app
     .get(ConfigService)
-    .get<string>('CORS_ORIGIN', 'http://localhost:3001');
+    .get<string>('CORS_ORIGIN', 'https://pmk-blush.vercel.app/');
   app.enableCors({ origin: origins.split(',').map((o) => o.trim()) });
 
   await app.listen(process.env.PORT ?? 3000);
