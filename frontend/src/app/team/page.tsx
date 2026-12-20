@@ -3,17 +3,17 @@
 import { KeyRound, Mail, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Avatar, Badge, Button, Card, Field, Input, Modal, PageHeader, Progress, Select, useSubmit } from "@/components/ui";
-import { ORG_ROLES, canManageMember, roleLabel } from "@/lib/permissions";
+import { canManageMember, roleLabel, rolesToAdd } from "@/lib/permissions";
 import type { Member, Role } from "@/lib/types";
 import { TemporaryPassword } from "@/components/ui/TemporaryPassword";
-import { PROJECT_COLORS, daysUntil, pct } from "@/lib/utils";
+import { PROJECT_COLORS, cn, daysUntil, pct } from "@/lib/utils";
 import { atLimit, usageLabel } from "@/lib/plans";
 import { useOrgUsage, usePermissions } from "@/store/useAuth";
 import { useStore } from "@/store/useStore";
 
 export default function TeamPage() {
   const s = useStore();
-  const { user, isAdmin } = usePermissions();
+  const { user, isAdmin, canManage } = usePermissions();
   const { plan, members } = useOrgUsage();
   const full = atLimit(members, plan.seats);
   const [newLogin, setNewLogin] = useState<{ name: string; email: string; password: string } | null>(null);
@@ -23,11 +23,11 @@ export default function TeamPage() {
     <>
       <PageHeader
         title="Team"
-        subtitle={isAdmin ? `${usageLabel(members, plan.seats)} members on the ${plan.label} plan.${full ? " Upgrade the plan to add more." : ""}` : "Members, roles and current workload against weekly capacity."}
+        subtitle={isAdmin ? `${usageLabel(members, plan.seats)} members on the ${plan.label} plan.${full ? " Upgrade the plan to add more." : ""}` : `Members, roles and current workload against weekly capacity.${full ? ` All ${plan.seats} seats are taken.` : ""}`}
         actions={
-          isAdmin && (
+          canManage && (
             <Button variant="primary" disabled={full} onClick={() => setEditing("new")}>
-              <Plus size={16} /> Add member
+              <Plus size={16} /> {isAdmin ? "Add member" : "Add staff"}
             </Button>
           )
         }
@@ -115,8 +115,10 @@ export default function TeamPage() {
 }
 
 function MemberModal({ member, onClose, onAdded }: { member?: Member; onClose: () => void; onAdded: (login: { name: string; email: string; password: string }) => void }) {
-  const { addMember, updateMember } = useStore();
-  const { user } = usePermissions();
+  const { projects, addMember, updateMember } = useStore();
+  const { user, isAdmin } = usePermissions();
+  // With one project there is nothing to choose, so it starts picked
+  const [projectIds, setProjectIds] = useState(() => (!isAdmin && projects.length === 1 ? [projects[0]!.id] : []));
   const { busy, submit } = useSubmit();
   const [f, setF] = useState(() => ({
     name: member?.name ?? "",
@@ -127,7 +129,7 @@ function MemberModal({ member, onClose, onAdded }: { member?: Member; onClose: (
     color: member?.color ?? PROJECT_COLORS[Math.floor(Math.random() * PROJECT_COLORS.length)]!,
   }));
   return (
-    <Modal open onClose={onClose} title={member ? "Edit member" : "Add member"}>
+    <Modal open onClose={onClose} title={member ? "Edit member" : isAdmin ? "Add member" : "Add staff"}>
       <form
         className="grid grid-cols-2 gap-3"
         onSubmit={(e) => {
@@ -138,7 +140,7 @@ function MemberModal({ member, onClose, onAdded }: { member?: Member; onClose: (
           if (member) void submit(() => updateMember(member.id, data), onClose);
           else
             void submit(
-              () => addMember(data),
+              () => addMember({ ...data, projectIds }),
               (password) => {
                 onClose();
                 onAdded({ name: data.name, email, password });
@@ -156,8 +158,8 @@ function MemberModal({ member, onClose, onAdded }: { member?: Member; onClose: (
           <Input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
         </Field>
         <Field label="Role">
-          <Select disabled={member?.id === user?.id} value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as Role })}>
-            {ORG_ROLES.map((r) => (
+          <Select disabled={member?.id === user?.id || !isAdmin} value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as Role })}>
+            {rolesToAdd(user).map((r) => (
               <option key={r.id} value={r.id}>
                 {r.label}
               </option>
@@ -170,12 +172,33 @@ function MemberModal({ member, onClose, onAdded }: { member?: Member; onClose: (
         <Field label="Color">
           <Input type="color" value={f.color} onChange={(e) => setF({ ...f, color: e.target.value })} className="p-1" />
         </Field>
+        {!member && projects.length > 0 && (
+          <fieldset className="col-span-2">
+            <legend className="text-xs font-medium text-muted">Add to projects</legend>
+            <div className="mt-1.5 flex flex-wrap gap-2">
+              {projects.map((p) => {
+                const on = projectIds.includes(p.id);
+                return (
+                  <button
+                    type="button"
+                    key={p.id}
+                    aria-pressed={on}
+                    onClick={() => setProjectIds(on ? projectIds.filter((id) => id !== p.id) : [...projectIds, p.id])}
+                    className={cn("rounded-full border px-3 py-1 text-xs", on ? "border-accent bg-accent/10 font-medium" : "border-line text-muted")}
+                  >
+                    {p.name}
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+        )}
         <div className="col-span-2 flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>
             Cancel
           </Button>
           <Button type="submit" variant="primary" disabled={busy}>
-            {member ? "Save" : "Add member"}
+            {member ? "Save" : isAdmin ? "Add member" : "Add staff"}
           </Button>
         </div>
       </form>

@@ -36,7 +36,16 @@ type MemberSeed = Seed<
 >;
 type ProjectSeed = Seed<
   Project,
-  Exclude<keyof Project, 'organization' | 'owner' | 'members'>
+  Exclude<
+    keyof Project,
+    | 'organization'
+    | 'owner'
+    | 'members'
+    | 'deletionRequestedAt'
+    | 'deletionRequestedById'
+    | 'deletionRequestedBy'
+    | 'deletionReason'
+  >
 > & { memberIds: string[] };
 type MilestoneSeed = Seed<Milestone, Exclude<keyof Milestone, 'project'>>;
 type SprintSeed = Seed<Sprint, Exclude<keyof Sprint, 'project'>>;

@@ -16,7 +16,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../auth/guards/roles.guard.js';
-import { ADMINS, type AuthUser } from '../common/auth-user.js';
+import { ADMINS, MANAGERS, type AuthUser } from '../common/auth-user.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
 import {
   ChangePasswordDto,
@@ -65,9 +65,9 @@ export class UsersController {
     return this.usersService.findOne(user, id);
   }
 
-  // Admins add members to their organization; super admins can also add super admins
+  // Admins add members to their organization, project managers only staff; super admins can also add super admins
   @Post()
-  @Roles(...ADMINS)
+  @Roles(...MANAGERS)
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateUserDto) {
     return this.usersService.create(user, dto);
   }

@@ -53,6 +53,10 @@ export interface Project {
   ownerId: ID;
   memberIds: ID[];
   budget: number; // the server keeps it from staff; it is 0 for them
+  // A project manager asked for deletion and no admin has decided yet; always empty for staff
+  deletionRequestedAt: string | null;
+  deletionRequestedById: ID | null;
+  deletionReason: string;
   createdAt: string;
 }
 

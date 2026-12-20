@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, Pencil, Plus, Trash2 } from "lucide-react";
+import { useParams } from "next/navigation";
+import { ArrowLeft, BarChart3, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import { Backlog } from "@/components/agile/Backlog";
 import { Insights } from "@/components/agile/Insights";
@@ -12,6 +12,7 @@ import { Gantt } from "@/components/modules/Gantt";
 import { Milestones } from "@/components/modules/Milestones";
 import { Phases } from "@/components/modules/Phases";
 import { Risks } from "@/components/modules/Risks";
+import { DeleteProjectButton, DeletionRequestBanner } from "@/components/projects/DeletionRequest";
 import { KanbanBoard } from "@/components/tasks/KanbanBoard";
 import { TaskFilterBar, useTaskFilters } from "@/components/tasks/TaskFilters";
 import { TaskTable } from "@/components/tasks/TaskTable";
@@ -43,10 +44,9 @@ function tabsFor(project: Project, canManage: boolean): Tab[] {
 
 export default function ProjectPage() {
   const { id } = useParams<{ id: string }>();
-  const router = useRouter();
   const s = useStore();
   const { openProjectModal, openNewTask } = useUI();
-  const { isAdmin, canManage } = usePermissions();
+  const { canManage } = usePermissions();
   const [picked, setTab] = useState<Tab | null>(null);
   const { state, setState, filtered } = useTaskFilters(id);
   const project = s.projects.find((p) => p.id === id);
@@ -96,28 +96,19 @@ export default function ProjectPage() {
               <Button variant="primary" onClick={() => openNewTask({ projectId: project.id })}>
                 <Plus size={16} /> Task
               </Button>
+              <Link href={`/reports?project=${project.id}`} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3.5 text-sm font-medium hover:bg-surface-2">
+                <BarChart3 size={14} /> Report
+              </Link>
               <Button onClick={() => openProjectModal(project.id)}>
                 <Pencil size={14} /> Edit
               </Button>
             </>
           )}
-          {isAdmin && (
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Delete project"
-              onClick={() => {
-                if (confirm(`Delete “${project.name}” and all of its tasks, milestones, expenses and risks?`)) {
-                  s.deleteProject(project.id);
-                  router.push("/projects");
-                }
-              }}
-            >
-              <Trash2 size={16} />
-            </Button>
-          )}
+          <DeleteProjectButton project={project} />
         </div>
       </div>
+
+      <DeletionRequestBanner project={project} />
 
       <div className="scroll-thin -mx-4 mb-5 overflow-x-auto border-b border-line px-4 sm:mx-0 sm:px-0">
         <div className="flex gap-1">

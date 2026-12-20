@@ -27,7 +27,8 @@ function ProjectForm({ project, onDone }: { project?: Project; onDone: () => voi
   const me = useStore((s) => s.settings.currentUserId);
   const { addProject, updateProject } = useStore();
   const { isAdmin } = usePermissions();
-  const managers = members.filter((m) => isManager(m) || m.id === project?.ownerId);
+  // A project manager runs what they create; only admins choose someone else
+  const managers = members.filter((m) => m.id === project?.ownerId || (isAdmin ? isManager(m) : !project && m.id === me));
   const router = useRouter();
 
   const [form, setForm] = useState(() => ({

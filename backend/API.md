@@ -26,7 +26,7 @@ Who may call what: **everyone** signed in, **managers** (project managers, admin
 | `POST /users/me/password` | everyone | `{ currentPassword, newPassword }` |
 | `GET /users?role=` | everyone | Colleagues. Staff get no contact details. Without an open organization, a super admin gets everyone. |
 | `GET /users/:id` | admins | One person |
-| `POST /users` | admins | `name, email` and optionally `role, title, color, capacityHours, phone, password`. Without a password the answer has a `temporaryPassword`, shown once. |
+| `POST /users` | managers | `name, email` and optionally `role, title, color, capacityHours, phone, password, projectIds` (teams to join). Project managers only create `staff`, on projects they are on. Without a password the answer has a `temporaryPassword`, shown once. |
 | `PATCH /users/:id` | admins | The same fields except the password, plus `isActive` |
 | `POST /users/:id/reset-password` | admins | New `temporaryPassword` |
 | `DELETE /users/:id` | admins | 409 while the person manages a project |
@@ -49,9 +49,11 @@ Who may call what: **everyone** signed in, **managers** (project managers, admin
 | Request | Who | What |
 | --- | --- | --- |
 | `GET /projects`, `GET /projects/:id` | everyone | `budget` is null for staff |
-| `POST /projects` | admins | `name, methodology, startDate, dueDate, ownerId` and optionally `key, description, color, status, wipLimits, memberIds, budget`. Waterfall and hybrid projects get the standard phases. |
+| `POST /projects` | managers | Project managers must be the `ownerId` themselves. `name, methodology, startDate, dueDate, ownerId` and optionally `key, description, color, status, wipLimits, memberIds, budget`. Waterfall and hybrid projects get the standard phases. |
 | `PATCH /projects/:id` | managers | Only admins may change `ownerId`, the project manager |
-| `DELETE /projects/:id` | admins | With everything in it |
+| `POST /projects/:id/deletion-request` | project managers | Asks an admin to delete the project: optionally `reason`. The project then has `deletionRequestedAt`, `deletionRequestedById` and `deletionReason`, which staff don't get. |
+| `DELETE /projects/:id/deletion-request` | managers | An admin declines, or a project manager withdraws. The project stays. |
+| `DELETE /projects/:id` | admins | With everything in it. Also how an admin approves a request. |
 | `GET /tasks` | everyone | Filters: `projectId, sprintId, phaseId, assigneeId, status, priority, q` |
 | `GET /tasks/:id` | everyone | With subtasks and comments |
 | `POST /tasks` | managers | `projectId, title` and any other task field |

@@ -16,6 +16,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { Eye, EyeOff, GripVertical, LayoutGrid, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { WIDGETS } from "@/components/dashboard/Widgets";
+import { PendingDeletions } from "@/components/projects/DeletionRequest";
 import { Button, Card, PageHeader } from "@/components/ui";
 import type { WidgetId } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -64,6 +65,8 @@ export default function DashboardPage() {
           </>
         }
       />
+
+      <PendingDeletions />
 
       {customize && (
         <Card className="mb-4 p-3">

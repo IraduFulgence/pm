@@ -13,6 +13,7 @@ npm install
 npm run dev        # http://localhost:3001 (the API uses 3000)
 npm run build && npm start   # production
 npm run lint
+npm test           # the report calculations
 ```
 
 ## Sign-in and roles
@@ -26,7 +27,7 @@ Every page needs a signed-in user; `/login` is the only public route. During dev
 | --- | --- |
 | Super admin (`super_admin`) | Run the platform: create, suspend and open organizations, set plans, manage super admins. |
 | Admin (`admin`) | Run one organization: members, projects and settings; choose each project's manager. |
-| Project manager (`project_manager`) | Manage tasks, sprints, phases, milestones, budget, risks and team of the projects they are assigned to. |
+| Project manager (`project_manager`) | Manage tasks, sprints, phases, milestones, budget, risks and team of the projects they are on. Create projects, which they then manage, and staff accounts. Deleting a project needs an admin's approval. |
 | Staff (`staff`) | See assigned projects; update status, subtasks, comments and time on their own tasks. |
 
 - The API decides what each user may see and do. `src/lib/permissions.ts` mirrors its rules so the screens only offer what will work.
@@ -62,11 +63,11 @@ Each project picks one (`src/lib/methodology.ts`), which decides the tools on it
 | Calendar | `/calendar` | Month view of due dates and milestones. **Drag a task onto another day to reschedule.** |
 | Timeline (Gantt) | `/timeline` | **Drag bars to move tasks; drag the right edge to change the due date.** Day/week/month zoom, milestones, today line. |
 | Milestones | `/milestones` | Key dates with progress from linked tasks. |
-| Team | `/team` | Members, roles, capacity and current workload. Admins add members here, which also creates their login. |
+| Team | `/team` | Members, roles, capacity and current workload. Admins add members here, and project managers add staff, which also creates their login and can put them on projects right away. |
 | Time tracking | `/time` | Weekly timesheet, live timer (also in the top bar and task drawer), manual logging, billable hours. |
 | Budget | `/budget` | Budget vs spend per project, spend by category, expense ledger. |
 | Risks & issues | `/risks` | Register scored by probability × impact, with a risk matrix and mitigation plans. |
-| Reports | `/reports` | Project health, weekly throughput, open work by priority, team performance, CSV export. |
+| Reports | `/reports` | Project health, staff performance on each project (completed, on time, open, overdue, points, hours), weekly throughput and open work, for one project or all, over a chosen period. **Download as PDF or Excel.** Project managers see the projects they are on. |
 | Activity | `/activity` | Workspace activity feed. |
 | Settings | `/settings` | Account and sign-out, organization name, plan usage, currency, week start, light/dark/system theme, password, JSON export. |
 

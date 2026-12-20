@@ -1,9 +1,13 @@
 import {
+  ArrayMaxSize,
+  ArrayUnique,
+  IsArray,
   IsEmail,
   IsEnum,
   IsInt,
   IsOptional,
   IsString,
+  IsUUID,
   Matches,
   Max,
   MaxLength,
@@ -52,4 +56,12 @@ export class CreateUserDto {
   @Min(0)
   @Max(168)
   capacityHours?: number;
+
+  /** Projects whose team the new member joins right away. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ArrayUnique()
+  @IsUUID(undefined, { each: true })
+  projectIds?: string[];
 }

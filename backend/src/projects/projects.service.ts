@@ -19,13 +19,20 @@ import { ProjectMember } from './entities/project-member.entity.js';
 import { Project } from './entities/project.entity.js';
 import { standardPhases, usesPhases } from './methodology.js';
 
-/** A project with its team as a plain list of ids. The budget is for managers only. */
+/** A project with its team as a plain list of ids. Budget and deletion requests are for managers only. */
 export function toProject(project: Project, viewer: AuthUser) {
   const { members, budget, ...rest } = project;
   return {
     ...rest,
     memberIds: members.map((m) => m.userId),
-    budget: isManager(viewer) ? budget : null,
+    ...(isManager(viewer)
+      ? { budget }
+      : {
+          budget: null,
+          deletionRequestedAt: null,
+          deletionRequestedById: null,
+          deletionReason: '',
+        }),
   };
 }
 
@@ -49,6 +56,11 @@ export class ProjectsService {
     const orgId = this.access.orgId(user);
     const { memberIds = [], ...data } = dto;
     assertDateOrder(data.startDate, data.dueDate);
+    if (!isAdmin(user) && data.ownerId !== user.userId) {
+      throw new ForbiddenException(
+        'You manage the projects you create; only admins choose someone else',
+      );
+    }
     const id = await this.db.transaction(async (em) => {
       await this.assertProjectAllowed(em, orgId);
       await this.assertOwner(em, orgId, data.ownerId);
@@ -112,6 +124,62 @@ export class ProjectsService {
   async remove(user: AuthUser, id: string) {
     await this.access.managedProject(user, id);
     await this.db.manager.delete(Project, { id });
+  }
+
+  /** A project manager asks for the project to be deleted. Nothing happens until an admin deletes it. */
+  async requestDeletion(user: AuthUser, id: string, reason = '') {
+    await this.db.transaction(async (em) => {
+      await this.access.managedProject(user, id, em);
+      await this.access.lockProject(em, id);
+      const project = await this.access.managedProject(user, id, em);
+      if (project.deletionRequestedAt) {
+        throw new ConflictException('Deletion was already requested');
+      }
+      await em.update(
+        Project,
+        { id },
+        {
+          deletionRequestedAt: new Date(),
+          deletionRequestedById: user.userId,
+          deletionReason: reason,
+        },
+      );
+      await this.activities.log(
+        em,
+        user,
+        id,
+        `asked to delete project “${project.name}”`,
+      );
+    });
+    return this.findOne(user, id);
+  }
+
+  /** The project stays: an admin declines the request, or the project manager withdraws it. */
+  async cancelDeletion(user: AuthUser, id: string) {
+    await this.db.transaction(async (em) => {
+      await this.access.managedProject(user, id, em);
+      await this.access.lockProject(em, id);
+      const project = await this.access.managedProject(user, id, em);
+      if (!project.deletionRequestedAt) {
+        throw new ConflictException('Nobody asked to delete this project');
+      }
+      await em.update(
+        Project,
+        { id },
+        {
+          deletionRequestedAt: null,
+          deletionRequestedById: null,
+          deletionReason: '',
+        },
+      );
+      await this.activities.log(
+        em,
+        user,
+        id,
+        `${isAdmin(user) ? 'declined' : 'withdrew'} the request to delete project “${project.name}”`,
+      );
+    });
+    return this.findOne(user, id);
   }
 
   private async assertProjectAllowed(em: EntityManager, orgId: string) {

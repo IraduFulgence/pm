@@ -63,6 +63,7 @@ describe('API (e2e)', () => {
     };
   }
 
+  const server = () => app.getHttpServer();
   const superAdmin = (orgId?: string) => signIn('super@pmk.dev', orgId);
   const admin = () => signIn('amina@pmk.dev');
   const manager = () => signIn('luka@pmk.dev');
@@ -291,7 +292,36 @@ describe('API (e2e)', () => {
       await amina.patch(`/users/${sara}`, 400, { role: 'super_admin' });
       await amina.post('/users', 403, { ...person(1), role: 'super_admin' });
       await amina.post('/users', 409, { name: 'X', email: 'LUKA@pmk.dev' });
-      await (await manager()).post('/users', 403, person(1));
+      const luka = await manager();
+      await luka.post('/users', 403, { ...person(1), role: 'project_manager' });
+      await luka.post('/users', 403, { ...person(1), role: 'admin' });
+      await (await staff()).post('/users', 403, person(1));
+    });
+
+    it('can be created as staff by project managers, on their own projects', async () => {
+      const luka = await manager();
+      const web = named(await luka.get('/projects', 200), 'Website Redesign');
+      const app = named(
+        await (await admin()).get('/projects', 200),
+        'Mobile App v2',
+      );
+      // Luka isn't on this project, so nothing is created
+      await luka.post('/users', 404, { ...person(1), projectIds: [app.id] });
+      const { user, temporaryPassword } = await luka.post('/users', 201, {
+        ...person(1),
+        projectIds: [web.id],
+      });
+      expect(user.role).toBe('staff');
+      await request(server())
+        .post('/api/auth/login')
+        .send({ email: person(1).email, password: temporaryPassword })
+        .expect(200);
+      const { memberIds } = await luka.get(`/projects/${web.id}`, 200);
+      expect(memberIds).toContain(user.id);
+      // Changing or removing people stays with the admins
+      await luka.patch(`/users/${user.id}`, 403, { name: 'X' });
+      await luka.post(`/users/${user.id}/reset-password`, 403);
+      await luka.delete(`/users/${user.id}`, 403);
     });
 
     it('are not removed while they manage a project', async () => {
@@ -356,7 +386,12 @@ describe('API (e2e)', () => {
         ...project(luka),
         dueDate: '2025-01-01',
       });
-      await (await manager()).post('/projects', 403, project(luka));
+      const own = await (await manager()).post('/projects', 201, project(luka));
+      expect(own.ownerId).toBe(luka);
+      await (
+        await manager()
+      ).post('/projects', 403, project(named(list, 'Amina Koval').id));
+      await (await staff()).post('/projects', 403, project(luka));
     });
 
     it('stay within the plan', async () => {
@@ -383,6 +418,37 @@ describe('API (e2e)', () => {
       });
       await luka.delete(`/projects/${web.id}`, 403);
       await (await admin()).delete(`/projects/${web.id}`, 204);
+    });
+
+    it('are deleted only after an admin agrees', async () => {
+      const luka = await manager();
+      const amina = await admin();
+      const { id } = named(
+        await luka.get('/projects', 200),
+        'Website Redesign',
+      );
+      const request = `/projects/${id}/deletion-request`;
+
+      await luka.delete(`/projects/${id}`, 403);
+      await (await staff()).post(request, 403);
+      const asked = await luka.post(request, 200, { reason: ' Client left ' });
+      expect(asked.deletionReason).toBe('Client left');
+      expect(asked.deletionRequestedAt).toBeTruthy();
+      await luka.post(request, 409);
+      await luka.delete(`/projects/${id}`, 403);
+      const seen = await (await staff()).get(`/projects/${id}`, 200);
+      expect(seen.deletionRequestedAt).toBeNull();
+
+      // Declined, asked again, withdrawn, asked again, approved
+      const declined = await amina.delete(request, 200);
+      expect(declined.deletionRequestedAt).toBeNull();
+      await amina.delete(request, 409);
+      await luka.post(request, 200, {});
+      await luka.delete(request, 200);
+      await luka.post(request, 200, {});
+      await amina.delete(`/projects/${id}`, 204);
+      await luka.get(`/projects/${id}`, 404);
+      await (await otherAdmin()).delete(request, 404);
     });
 
     it('can all be cleared while members stay', async () => {

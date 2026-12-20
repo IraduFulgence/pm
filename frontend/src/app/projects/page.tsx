@@ -2,6 +2,7 @@
 
 import { Plus } from "lucide-react";
 import { useState } from "react";
+import { PendingDeletions } from "@/components/projects/DeletionRequest";
 import { ProjectCard } from "@/components/projects/ProjectCard";
 import { Button, Empty, PageHeader, Segmented } from "@/components/ui";
 import type { ProjectStatus } from "@/lib/types";
@@ -13,7 +14,7 @@ import { useUI } from "@/store/useUI";
 
 export default function ProjectsPage() {
   const projects = useStore((s) => s.projects);
-  const { isAdmin } = usePermissions();
+  const { isAdmin, canManage } = usePermissions();
   const usage = useOrgUsage();
   const full = atLimit(usage.projects, usage.plan.projects);
   const openProjectModal = useUI((s) => s.openProjectModal);
@@ -27,16 +28,17 @@ export default function ProjectsPage() {
         subtitle={
           isAdmin
             ? `${usageLabel(usage.projects, usage.plan.projects)} projects on the ${usage.plan.label} plan.${full ? " Upgrade the plan to add more." : ""}`
-            : `${projects.length} project${projects.length === 1 ? "" : "s"} assigned to you`
+            : `${projects.length} project${projects.length === 1 ? "" : "s"} assigned to you.${canManage && full ? ` The organization has used all ${usage.plan.projects} projects of its plan.` : ""}`
         }
         actions={
-          isAdmin && (
+          canManage && (
             <Button variant="primary" disabled={full} onClick={() => openProjectModal()}>
               <Plus size={16} /> New project
             </Button>
           )
         }
       />
+      <PendingDeletions />
       <div className="scroll-thin mb-4 overflow-x-auto">
         <Segmented
           value={filter}
@@ -53,9 +55,9 @@ export default function ProjectsPage() {
       ) : (
         <Empty
           title="No projects here yet"
-          hint={isAdmin ? "Projects group tasks, milestones, budget and risks." : "Projects appear here once you are assigned to them."}
+          hint={canManage ? "Projects group tasks, milestones, budget and risks." : "Projects appear here once you are assigned to them."}
           action={
-            isAdmin && (
+            canManage && (
               <Button variant="primary" disabled={full} onClick={() => openProjectModal()}>
                 <Plus size={16} /> New project
               </Button>

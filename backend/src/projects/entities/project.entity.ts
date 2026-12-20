@@ -84,6 +84,21 @@ export class Project {
   })
   budget: number;
 
+  // A project manager can only ask for deletion; an admin decides
+
+  @Column({ type: 'timestamptz', nullable: true })
+  deletionRequestedAt: Date | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  deletionRequestedById: string | null;
+
+  @ManyToOne(() => User, { onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'deletionRequestedById' })
+  deletionRequestedBy: Relation<User> | null;
+
+  @Column({ type: 'varchar', length: 500, default: '' })
+  deletionReason: string;
+
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
 }

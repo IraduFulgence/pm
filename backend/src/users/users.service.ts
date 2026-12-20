@@ -9,10 +9,12 @@ import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
 import { randomBytes } from 'node:crypto';
 import { EntityManager, Repository, type FindOptionsWhere } from 'typeorm';
-import { isManager, type AuthUser } from '../common/auth-user.js';
+import { AccessService } from '../access/access.service.js';
+import { isAdmin, isManager, type AuthUser } from '../common/auth-user.js';
 import { defined } from '../common/utils.js';
 import { Organization } from '../organizations/entities/organization.entity.js';
 import { PLANS, atLimit } from '../organizations/plans.js';
+import { ProjectMember } from '../projects/entities/project-member.entity.js';
 import { Project } from '../projects/entities/project.entity.js';
 import type { CreateUserDto } from './dto/create-user.dto.js';
 import type {
@@ -23,7 +25,7 @@ import type {
 import { User } from './entities/user.entity.js';
 import { Role } from './enums/role.enum.js';
 
-type NewUser = CreateUserDto & { orgId: string | null };
+type NewUser = Omit<CreateUserDto, 'projectIds'> & { orgId: string | null };
 
 const HASH_ROUNDS = 10;
 
@@ -41,6 +43,7 @@ export class UsersService {
   constructor(
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
+    private readonly access: AccessService,
   ) {}
 
   // ---------- for sign-in ----------
@@ -94,7 +97,13 @@ export class UsersService {
 
   async create(user: AuthUser, dto: CreateUserDto) {
     const isPlatform = user.role === Role.SUPER_ADMIN && !user.orgId;
+    const { projectIds = [], ...data } = dto;
     const role = dto.role ?? Role.STAFF;
+    if (!isAdmin(user) && role !== Role.STAFF) {
+      throw new ForbiddenException(
+        'Project managers can only create staff accounts',
+      );
+    }
     if (isPlatform && role !== Role.SUPER_ADMIN) {
       throw new BadRequestException(
         'Open an organization (X-Org-Id) to add its members',
@@ -105,8 +114,19 @@ export class UsersService {
         'Super admins belong to the platform, not to an organization',
       );
     }
-    const created = await this.userRepository.manager.transaction((em) =>
-      this.insert(em, { ...dto, role, orgId: user.orgId }),
+    const created = await this.userRepository.manager.transaction(
+      async (em) => {
+        const added = await this.insert(em, {
+          ...data,
+          role,
+          orgId: user.orgId,
+        });
+        for (const projectId of projectIds) {
+          await this.access.managedProject(user, projectId, em);
+          await em.insert(ProjectMember, { projectId, userId: added.user.id });
+        }
+        return added;
+      },
     );
     return { ...created, user: toUser(created.user, user) };
   }

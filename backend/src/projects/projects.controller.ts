@@ -16,6 +16,8 @@ import { Roles } from '../auth/decorators/roles.decorator.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../auth/guards/roles.guard.js';
 import { ADMINS, MANAGERS, type AuthUser } from '../common/auth-user.js';
+import { Role } from '../users/enums/role.enum.js';
+import { DeletionRequestDto } from './dto/deletion-request.dto.js';
 import { CreateProjectDto, UpdateProjectDto } from './dto/project.dto.js';
 import { ProjectsService } from './projects.service.js';
 
@@ -37,8 +39,9 @@ export class ProjectsController {
     return this.projectsService.findOne(user, id);
   }
 
+  // Project managers become the manager of what they create; admins can choose someone
   @Post()
-  @Roles(...ADMINS)
+  @Roles(...MANAGERS)
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateProjectDto) {
     return this.projectsService.create(user, dto);
   }
@@ -53,6 +56,29 @@ export class ProjectsController {
     return this.projectsService.update(user, id, dto);
   }
 
+  // For project managers, who can't delete a project themselves
+  @Post(':id/deletion-request')
+  @Roles(Role.PROJECT_MANAGER)
+  @HttpCode(HttpStatus.OK)
+  requestDeletion(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: DeletionRequestDto,
+  ) {
+    return this.projectsService.requestDeletion(user, id, dto.reason);
+  }
+
+  // Declined by an admin, or withdrawn by a project manager
+  @Delete(':id/deletion-request')
+  @Roles(...MANAGERS)
+  cancelDeletion(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.projectsService.cancelDeletion(user, id);
+  }
+
+  // This is also how an admin approves a deletion request
   @Delete(':id')
   @Roles(...ADMINS)
   @HttpCode(HttpStatus.NO_CONTENT)

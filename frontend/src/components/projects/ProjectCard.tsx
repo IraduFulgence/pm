@@ -30,7 +30,7 @@ export function ProjectCard({ project }: { project: Project }) {
           <h3 className="truncate font-semibold group-hover:text-accent">{project.name}</h3>
           <p className="line-clamp-2 text-xs text-muted">{project.description}</p>
         </div>
-        <Badge className={st.cls}>{st.label}</Badge>
+        {project.deletionRequestedAt ? <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-400">Deletion requested</Badge> : <Badge className={st.cls}>{st.label}</Badge>}
       </div>
       <div className="mt-4 flex items-center justify-between text-xs text-muted">
         <span>

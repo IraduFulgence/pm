@@ -40,6 +40,7 @@ const defaultSettings: Settings = {
 };
 
 type NewTask = Partial<Omit<Task, "id" | "number" | "createdAt" | "order" | "subtasks" | "comments">> & { title: string; projectId: ID };
+type NewProject = Omit<Project, "id" | "orgId" | "createdAt" | "deletionRequestedAt" | "deletionRequestedById" | "deletionReason">;
 type NewMember = Pick<Member, "name" | "role" | "title" | "color" | "capacityHours"> & { email: string };
 type Data = Omit<Workspace, "organization" | "me">;
 
@@ -75,9 +76,13 @@ interface State extends Data {
   clearProjects: () => Promise<boolean>;
 
   // projects
-  addProject: (p: Omit<Project, "id" | "orgId" | "createdAt">) => Promise<ID | null>;
+  addProject: (p: NewProject) => Promise<ID | null>;
   updateProject: (id: ID, patch: Partial<Project>) => Promise<boolean>;
+  /** Admins only; project managers request it. */
   deleteProject: (id: ID) => Promise<boolean>;
+  requestDeletion: (id: ID, reason: string) => Promise<boolean>;
+  /** Declines or withdraws the request, so the project stays. */
+  cancelDeletion: (id: ID) => Promise<boolean>;
 
   // tasks
   addTask: (t: NewTask) => Promise<ID | null>;
@@ -126,8 +131,8 @@ interface State extends Data {
   deleteRisk: (id: ID) => Promise<boolean>;
 
   // people
-  /** Returns the new member's temporary password. */
-  addMember: (m: NewMember) => Promise<string | null>;
+  /** Returns the new member's temporary password. They join the teams of `projectIds`. */
+  addMember: (m: NewMember & { projectIds?: ID[] }) => Promise<string | null>;
   updateMember: (id: ID, patch: Partial<NewMember>) => Promise<boolean>;
   deleteMember: (id: ID) => Promise<boolean>;
   /** Returns the member's new temporary password. */
@@ -429,6 +434,8 @@ export const useStore = create<State>()((set, get) => {
       set((s) => ({ projects: without(s.projects, id), tasks: s.tasks.filter((t) => t.projectId !== id) }));
       return ok(() => api.delete(`/projects/${id}`), "reload");
     },
+    requestDeletion: (id, reason) => ok(() => api.post(`/projects/${id}/deletion-request`, { reason }), "reload"),
+    cancelDeletion: (id) => ok(() => api.delete(`/projects/${id}/deletion-request`), "reload"),
 
     // ---------- tasks ----------
     addTask: async (t) => {

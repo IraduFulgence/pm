@@ -2,11 +2,11 @@ import type { ID, Member, Project, Role, Task } from "./types";
 
 /**
  * Who can do what. Every role check in the app goes through this file.
- * These checks shape the UI only; the API must enforce the same rules once it is connected.
+ * These checks shape the UI only; the API enforces the same rules.
  *
  * - super_admin      runs the platform: every organization, its plan and status
  * - admin            runs one organization: members, projects, settings
- * - project_manager  manages the projects an admin assigned them to
+ * - project_manager  creates and manages their own projects and adds staff; deleting a project needs an admin
  * - staff            sees their assigned projects and works on their own tasks
  *
  * Everyone except a super admin belongs to one organization and never sees another one.
@@ -16,7 +16,7 @@ type User = Member | undefined;
 export const ROLES: { id: Role; label: string; summary: string }[] = [
   { id: "super_admin", label: "Super admin", summary: "Runs the platform and every organization on it" },
   { id: "admin", label: "Admin", summary: "Manages the organization, its people and projects" },
-  { id: "project_manager", label: "Project manager", summary: "Runs the projects an admin assigned" },
+  { id: "project_manager", label: "Project manager", summary: "Creates and runs projects, and adds staff" },
   { id: "staff", label: "Staff", summary: "Works on own tasks in assigned projects" },
 ];
 
@@ -42,6 +42,9 @@ export const canManageProject = (user: User, project: Project | undefined) => is
 /** Move the task, tick subtasks, comment and log time. Staff can do this on their own tasks only. */
 export const canWorkOnTask = (user: User, task: Task, project: Project | undefined) =>
   canManageProject(user, project) || (canViewProject(user, project) && task.assigneeId === user?.id);
+
+/** The roles someone can give a new member. Project managers only add staff. */
+export const rolesToAdd = (user: User) => (isAdmin(user) ? ORG_ROLES : ORG_ROLES.filter((r) => r.id === "staff"));
 
 /** Admins manage people in their own organization; only a super admin manages super admins. */
 export const canManageMember = (user: User, member: Pick<Member, "role" | "orgId">) =>
