@@ -246,7 +246,7 @@ function SortableCard({ task, movable, showProject, onOpen }: { task: Task; mova
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition, touchAction: "manipulation" }}
       {...attributes}
-      aria-disabled={undefined} // locked for dragging, but it still opens
+      aria-disabled={undefined} 
       {...listeners}
       onClick={() => onOpen(task.id)}
       onKeyDown={(e) => {
