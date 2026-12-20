@@ -2,6 +2,7 @@ import {
   ArrayMaxSize,
   ArrayUnique,
   IsArray,
+  IsBoolean,
   IsEmail,
   IsEnum,
   IsInt,
@@ -64,4 +65,9 @@ export class CreateUserDto {
   @ArrayUnique()
   @IsUUID(undefined, { each: true })
   projectIds?: string[];
+
+  /** Email the login details to the new member; on unless false */
+  @IsOptional()
+  @IsBoolean()
+  sendEmail?: boolean;
 }

@@ -38,8 +38,8 @@ export class OrganizationsController {
 
   @Post()
   @Roles(Role.SUPER_ADMIN)
-  create(@Body() dto: CreateOrganizationDto) {
-    return this.organizationsService.create(dto);
+  create(@CurrentUser() user: AuthUser, @Body() dto: CreateOrganizationDto) {
+    return this.organizationsService.create(dto, user);
   }
 
   // The organization this request works in; any member can read it

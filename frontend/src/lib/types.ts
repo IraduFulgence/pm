@@ -203,11 +203,19 @@ export interface Settings {
   weekStartsOn: 0 | 1;
   dashboardWidgets: WidgetId[];
   hiddenWidgets: WidgetId[];
+  /** The daily email with open and overdue tasks */
+  emailReminders: boolean;
 }
 
 /** The signed-in person, with their personal settings. */
 export interface Me extends Member {
-  preferences: Partial<Pick<Settings, "theme" | "dashboardWidgets" | "hiddenWidgets">>;
+  preferences: Partial<Pick<Settings, "theme" | "dashboardWidgets" | "hiddenWidgets" | "emailReminders">>;
+}
+
+/** Login details a manager sent: `password` only when the server made one up; `emailed` null when no email was asked for. */
+export interface SentLogin {
+  password?: string;
+  emailed: boolean | null;
 }
 
 /** The answer to `GET /workspace`: the open organization and everything in it the user may see. */

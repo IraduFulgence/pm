@@ -21,22 +21,32 @@ Who may call what: **everyone** signed in, **managers** (project managers, admin
 | Request | Who | What |
 | --- | --- | --- |
 | `POST /auth/login` | anyone | `{ email, password }` → `{ accessToken, user }` |
+| `POST /auth/forgot-password` | anyone | `{ email }`. Emails a link to `FRONTEND_URL/reset-password?token=…`, valid once for 60 minutes. Always 204, whether or not the account exists; at most 3 emails per person per 15 minutes. |
+| `POST /auth/reset-password` | anyone | `{ token, password }`. 400 when the link expired or was used. Ends the person's other sessions. |
 | `GET /users/me` | everyone | Your account and preferences |
-| `PATCH /users/me` | everyone | `name, phone, title, color, preferences { theme, dashboardWidgets, hiddenWidgets }` |
+| `PATCH /users/me` | everyone | `name, phone, title, color, preferences { theme, dashboardWidgets, hiddenWidgets, emailReminders }` |
 | `POST /users/me/password` | everyone | `{ currentPassword, newPassword }` |
 | `GET /users?role=` | everyone | Colleagues. Staff get no contact details. Without an open organization, a super admin gets everyone. |
 | `GET /users/:id` | admins | One person |
-| `POST /users` | managers | `name, email` and optionally `role, title, color, capacityHours, phone, password, projectIds` (teams to join). Project managers only create `staff`, on projects they are on. Without a password the answer has a `temporaryPassword`, shown once. |
+| `POST /users` | managers | `name, email` and optionally `role, title, color, capacityHours, phone, password, projectIds` (teams to join). Project managers only create `staff`, on projects they are on. Without a password the answer has a `temporaryPassword`, shown once. The login details are emailed unless `sendEmail: false`; `emailed` says whether that worked (null when not asked). |
 | `PATCH /users/:id` | admins | The same fields except the password, plus `isActive` |
-| `POST /users/:id/reset-password` | admins | New `temporaryPassword` |
+| `POST /users/:id/reset-password` | managers | Admins for their members, project managers for staff on their projects; not for yourself. Without `password`, makes a `temporaryPassword`; with it, sets that one. Emailed unless `sendEmail: false` → `{ temporaryPassword?, emailed }`. Ends the person's sessions. |
 | `DELETE /users/:id` | admins | 409 while the person manages a project |
+
+## Email
+
+| Request | Who | What |
+| --- | --- | --- |
+| `POST /mail/test` | admins | Sends you a test email → `{ to, provider }`; 503 when email isn't set up or the provider refused |
+| `POST /reminders/me` | everyone | Today's reminder for you, now → `{ sent, empty }` |
+| `POST /reminders/run` | outside scheduler | `Authorization: Bearer <CRON_SECRET>`. Sends today's reminders to everyone who hasn't had one → `{ sent, failed, nothingToDo }`. 404 without `CRON_SECRET`. |
 
 ## Organizations
 
 | Request | Who | What |
 | --- | --- | --- |
 | `GET /organizations` | super admins | All, with plan limits, usage and admins |
-| `POST /organizations` | super admins | `name, plan, currency?, adminName, adminEmail` → also the first admin's `temporaryPassword` |
+| `POST /organizations` | super admins | `name, plan, currency?, adminName, adminEmail` → also the first admin's `temporaryPassword`, which is emailed to them (`emailed`) |
 | `GET /organizations/:id` | super admins | One organization |
 | `PATCH /organizations/:id` | super admins | `name, plan, status` (`active` or `suspended`) |
 | `GET /organizations/current` | everyone | The open organization |

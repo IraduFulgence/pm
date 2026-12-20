@@ -69,6 +69,25 @@ $ npm run test:e2e
 $ npm run test:cov
 ```
 
+## Email
+
+New members get their login details by email, managers can send new ones or set a password from the Team page, anyone can reset a forgotten password from the sign-in page, and everyone gets a daily email with their overdue, due-today and other open tasks (managers also see what's overdue in their projects). People turn the daily email off in Settings; admins can send a test email there.
+
+| Variable | What |
+| --- | --- |
+| `BREVO_API_KEY` | Send through [Brevo](https://www.brevo.com)'s HTTP API. Its free plan allows 300 emails a day; verify the sender address in Brevo first. |
+| `RESEND_API_KEY` | Or through [Resend](https://resend.com), which needs a verified domain to email anyone but yourself. |
+| `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_USER`, `SMTP_PASS`, `SMTP_SECURE` | Or any SMTP server. **Not on Render's free plan, which blocks SMTP ports**: use Brevo or Resend there. |
+| `MAIL_FROM` | The sender, such as `PMK <no-reply@yourdomain.com>` |
+| `FRONTEND_URL` | Where links in emails point, such as `https://pmk-blush.vercel.app`. Defaults to the first `CORS_ORIGIN`. |
+| `MAIL_PROVIDER` | Only to override the choice above: `brevo`, `resend`, `smtp` or `log` |
+| `REMINDER_HOUR` (7), `REMINDER_TIME_ZONE` (`Europe/Ljubljana`) | When the daily email goes out. `REMINDERS=off` stops it. |
+| `CRON_SECRET` | Turns on `POST /api/reminders/run` for an outside scheduler |
+
+Without a provider nothing is sent: emails go to the log (with their text outside production), and the screens show managers the password to pass on.
+
+The server checks every 10 minutes whether the day's emails are due and sends each person at most one a day. A free Render instance sleeps when idle, so the `Daily task reminders` GitHub workflow calls `/api/reminders/run` each morning, which also wakes it. It needs the repository secrets `CRON_SECRET` (the same value as on Render) and `BACKEND_URL` (such as `https://pm-gfs1.onrender.com`); without them it does nothing.
+
 ## Deployment
 
 The Render service is described in the repository-root `render.yaml`. Create the

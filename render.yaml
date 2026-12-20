@@ -21,3 +21,12 @@ services:
         value: 7d
       - key: CORS_ORIGIN
         sync: false
+      # Email: Render's free plan blocks SMTP, so use Brevo's or Resend's API
+      - key: BREVO_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: FRONTEND_URL
+        value: https://pmk-blush.vercel.app
+      - key: CRON_SECRET
+        sync: false

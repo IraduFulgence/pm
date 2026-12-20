@@ -23,6 +23,8 @@ import { SprintsModule } from './sprints/sprints.module.js';
 import { TasksModule } from './tasks/tasks.module.js';
 import { TimeModule } from './time/time.module.js';
 import { WorkspaceModule } from './workspace/workspace.module.js';
+import { MailModule } from './mail/mail.module.js';
+import { RemindersModule } from './reminders/reminders.module.js';
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -68,6 +70,8 @@ import { WorkspaceModule } from './workspace/workspace.module.js';
     TasksModule,
     TimeModule,
     WorkspaceModule,
+    MailModule,
+    RemindersModule,
   ],
   controllers: [AppController],
   providers: [

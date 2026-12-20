@@ -17,6 +17,8 @@ export interface Preferences {
   theme?: 'light' | 'dark' | 'system';
   dashboardWidgets?: string[];
   hiddenWidgets?: string[];
+  /** The daily email with open and overdue tasks; on unless turned off */
+  emailReminders?: boolean;
 }
 
 @Entity('users')
@@ -68,6 +70,14 @@ export class User {
 
   @Column({ type: 'boolean', default: true })
   isActive: boolean;
+
+  /** Sessions started before this end, after a reset or a manager setting the password */
+  @Column({ type: 'timestamptz', nullable: true })
+  passwordChangedAt: Date | null;
+
+  /** The day the last daily reminder went out, so nobody gets two */
+  @Column({ type: 'date', nullable: true, select: false })
+  lastReminderOn: string | null;
 
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;

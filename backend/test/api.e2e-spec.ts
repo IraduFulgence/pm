@@ -5,6 +5,8 @@ import { App } from 'supertest/types.js';
 import { DataSource } from 'typeorm';
 import { AppModule } from './../src/app.module.js';
 import { DEMO_PASSWORD, seedDemo } from './../src/demo/seed-demo.js';
+import { MailService } from './../src/mail/mail.service.js';
+import { RemindersService } from './../src/reminders/reminders.service.js';
 
 type Json = Record<string, any>;
 type Method = 'get' | 'post' | 'patch' | 'delete';
@@ -30,7 +32,11 @@ describe('API (e2e)', () => {
   beforeEach(async () => {
     await db.synchronize(true);
     await seedDemo(db);
+    mails().length = 0;
   });
+
+  const mails = () => app.get(MailService).sent;
+  const mailTo = (email: string) => mails().filter((m) => m.to.email === email);
 
   afterAll(() => app.close());
 
@@ -70,11 +76,196 @@ describe('API (e2e)', () => {
   const staff = () => signIn('sara@pmk.dev');
   const otherAdmin = () => signIn('petra@alpine.dev');
 
+  const person = (n: number) => ({
+    name: `P${n}`,
+    email: `p${n}@alpine.dev`,
+  });
+
   const named = (list: Json[], name: string): Json => {
     const found = list.find((x) => x.name === name || x.title === name);
     if (!found) throw new Error(`No “${name}”`);
     return found;
   };
+
+  describe('email', () => {
+    const login = (email: string, password: string) =>
+      request(server()).post('/api/auth/login').send({ email, password });
+
+    it('sends new members their login details', async () => {
+      const { temporaryPassword, emailed, user } = await (
+        await admin()
+      ).post('/users', 201, person(1));
+      expect(emailed).toBe(true);
+      const [mail] = mailTo(person(1).email);
+      expect(mail!.subject).toContain('Brightline Digital');
+      expect(mail!.text).toContain(temporaryPassword);
+      expect(mail!.text).toContain('Amina Koval');
+      expect(mail!.html).toContain('https://app.test/login');
+      await login(person(1).email, temporaryPassword).expect(200);
+
+      // Not when the manager says so
+      const quiet = await (
+        await admin()
+      ).post('/users', 201, { ...person(2), sendEmail: false });
+      expect(quiet.emailed).toBeNull();
+      expect(mailTo(person(2).email)).toHaveLength(0);
+      expect(user.email).toBe(person(1).email);
+    });
+
+    it('sends the first admin of a new organization their login details', async () => {
+      const created = await (
+        await superAdmin()
+      ).post('/organizations', 201, {
+        name: 'Nova <d.o.o.>',
+        plan: 'starter',
+        adminName: 'Ana',
+        adminEmail: 'ana@nova.si',
+      });
+      expect(created.emailed).toBe(true);
+      const [mail] = mailTo('ana@nova.si');
+      expect(mail!.text).toContain(created.temporaryPassword);
+      expect(mail!.html).toContain('Nova &lt;d.o.o.&gt;');
+    });
+
+    it('lets managers send new login details or set a password', async () => {
+      const amina = await admin();
+      const sara = named(await amina.get('/users', 200), 'Sara Horvat');
+      const old = await login('sara@pmk.dev', DEMO_PASSWORD).expect(200);
+      const oldToken = (old.body as Json).accessToken as string;
+
+      const sent = await amina.post(
+        `/users/${sara.id}/reset-password`,
+        200,
+        {},
+      );
+      expect(sent.emailed).toBe(true);
+      expect(mailTo('sara@pmk.dev')[0]!.text).toContain(sent.temporaryPassword);
+      await login('sara@pmk.dev', DEMO_PASSWORD).expect(401);
+      await request(server())
+        .get('/api/users/me')
+        .set('Authorization', `Bearer ${oldToken}`)
+        .expect(401);
+
+      const set = await amina.post(`/users/${sara.id}/reset-password`, 200, {
+        password: 'chosen-by-amina',
+        sendEmail: false,
+      });
+      expect(set).toEqual({ emailed: null });
+      expect(mailTo('sara@pmk.dev')).toHaveLength(1);
+      await login('sara@pmk.dev', 'chosen-by-amina').expect(200);
+      await amina.post(`/users/${sara.id}/reset-password`, 400, {
+        password: 'short',
+      });
+      const me = named(await amina.get('/users', 200), 'Amina Koval');
+      await amina.post(`/users/${me.id}/reset-password`, 403, {});
+    });
+
+    it('lets project managers do that only for staff on their projects', async () => {
+      const luka = await manager();
+      const people = await (await admin()).get('/users', 200);
+      const sara = named(people, 'Sara Horvat');
+      const amina = named(people, 'Amina Koval');
+      const set = await luka.post(`/users/${sara.id}/reset-password`, 200, {
+        password: 'chosen-by-luka',
+      });
+      expect(set.emailed).toBe(true);
+      expect(mailTo('sara@pmk.dev')[0]!.text).toContain('chosen-by-luka');
+      await luka.post(`/users/${amina.id}/reset-password`, 403, {});
+      // Staff who share no project with Luka
+      const { user: stranger } = await (
+        await admin()
+      ).post('/users', 201, { ...person(3), sendEmail: false });
+      await luka.post(`/users/${stranger.id}/reset-password`, 403, {});
+      // Sara's own session ended with the new password; Nina is staff too
+      await (
+        await signIn('nina@pmk.dev')
+      ).post(`/users/${stranger.id}/reset-password`, 403, {});
+    });
+
+    it('resets a forgotten password with a link that works once', async () => {
+      const forgot = (email: string) =>
+        request(server())
+          .post('/api/auth/forgot-password')
+          .send({ email })
+          .expect(204);
+      await forgot('nobody@pmk.dev');
+      expect(mails()).toHaveLength(0);
+      await forgot('Sara@PMK.dev');
+      const [mail] = mailTo('sara@pmk.dev');
+      const token = /token=([\w-]+)/.exec(mail!.text)![1]!;
+      expect(mail!.text).toContain('https://app.test/reset-password?token=');
+
+      const reset = (password: string, t = token) =>
+        request(server())
+          .post('/api/auth/reset-password')
+          .send({ token: t, password });
+      await reset('short').expect(400);
+      await reset('a-new-password', 'not-a-token').expect(400);
+      await reset('a-new-password').expect(204);
+      await reset('another-password').expect(400);
+      await login('sara@pmk.dev', 'a-new-password').expect(200);
+
+      // A few requests, then quiet
+      for (let i = 0; i < 5; i++) await forgot('sara@pmk.dev');
+      expect(mailTo('sara@pmk.dev')).toHaveLength(3);
+    });
+
+    it('sends each person one daily reminder with their open and overdue tasks', async () => {
+      const reminders = app.get(RemindersService);
+      const today = reminders.now().day;
+      const first = await reminders.sendDaily(today);
+      expect(first.sent).toBeGreaterThan(0);
+      expect(first.failed).toBe(0);
+      expect(await reminders.sendDaily(today)).toMatchObject({ sent: 0 });
+
+      // Sara has an overdue task in the demo; Luka also sees overdue work of his team
+      const [sara] = mailTo('sara@pmk.dev');
+      expect(sara!.subject).toMatch(/overdue/);
+      expect(sara!.text).toContain('Overdue (');
+      expect(sara!.text).not.toContain('in your projects');
+      const [luka] = mailTo('luka@pmk.dev');
+      expect(luka!.text).toContain('Overdue in your projects');
+      expect(luka!.text).toContain('Sara Horvat');
+      const [amina] = mailTo('amina@pmk.dev');
+      expect(amina!.text).toContain('Overdue across Brightline Digital');
+      expect(mailTo('super@pmk.dev')).toHaveLength(0);
+
+      // Turned off in Settings
+      mails().length = 0;
+      await (
+        await staff()
+      ).patch('/users/me', 200, {
+        preferences: { emailReminders: false },
+      });
+      const tomorrow = new Date(Date.now() + 86_400_000);
+      await reminders.sendDaily(reminders.now(tomorrow).day);
+      expect(mailTo('sara@pmk.dev')).toHaveLength(0);
+      expect(mailTo('luka@pmk.dev')).toHaveLength(1);
+
+      // Asked for now, it still comes
+      const now = await (await staff()).post('/reminders/me', 200);
+      expect(now).toEqual({ sent: true, empty: false });
+    });
+
+    it('runs the reminders for an outside scheduler with the secret only', async () => {
+      await request(server()).post('/api/reminders/run').expect(401);
+      await request(server())
+        .post('/api/reminders/run')
+        .set('Authorization', 'Bearer wrong')
+        .expect(401);
+      const res = await request(server())
+        .post('/api/reminders/run')
+        .set('Authorization', 'Bearer test-cron-secret')
+        .expect(200);
+      expect((res.body as Json).sent).toBeGreaterThan(0);
+    });
+
+    it('sends admins a test email', async () => {
+      const res = await (await admin()).post('/mail/test', 200);
+      expect(res.to).toBe('amina@pmk.dev');
+      await (await manager()).post('/mail/test', 403);
+    });
+  });
 
   describe('sign-in', () => {
     const login = (email: string, password: string) =>
@@ -257,11 +448,6 @@ describe('API (e2e)', () => {
   });
 
   describe('members', () => {
-    const person = (n: number) => ({
-      name: `P${n}`,
-      email: `p${n}@alpine.dev`,
-    });
-
     it('never include a password, and hide contact details from staff', async () => {
       const list = JSON.stringify(await (await admin()).get('/users', 200));
       expect(list).not.toContain('password');
@@ -318,9 +504,9 @@ describe('API (e2e)', () => {
         .expect(200);
       const { memberIds } = await luka.get(`/projects/${web.id}`, 200);
       expect(memberIds).toContain(user.id);
-      // Changing or removing people stays with the admins
+      // They can send new login details; changing or removing people stays with the admins
+      await luka.post(`/users/${user.id}/reset-password`, 200, {});
       await luka.patch(`/users/${user.id}`, 403, { name: 'X' });
-      await luka.post(`/users/${user.id}/reset-password`, 403);
       await luka.delete(`/users/${user.id}`, 403);
     });
 

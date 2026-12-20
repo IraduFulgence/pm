@@ -4,8 +4,16 @@ import { Check, Copy } from "lucide-react";
 import { useState } from "react";
 import { Button, Modal } from "@/components/ui";
 
+export interface Login {
+  name: string;
+  email: string;
+  password: string;
+  /** Whether the login details were emailed; null when nobody asked for that */
+  emailed?: boolean | null;
+}
+
 /** Shows a new temporary password. The server keeps only a hash, so this is the one chance to copy it. */
-export function TemporaryPassword({ name, email, password, onClose }: { name: string; email: string; password: string; onClose: () => void }) {
+export function TemporaryPassword({ name, email, password, emailed, onClose }: Login & { onClose: () => void }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try {
@@ -26,6 +34,11 @@ export function TemporaryPassword({ name, email, password, onClose }: { name: st
         </Button>
       }
     >
+      {emailed != null && (
+        <p role="status" className={`mb-3 rounded-lg px-3 py-2 text-sm ${emailed ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : "bg-amber-500/10 text-amber-700 dark:text-amber-400"}`}>
+          {emailed ? `We emailed these login details to ${email}.` : "The email couldn't be sent, so pass these login details on yourself."}
+        </p>
+      )}
       <p className="text-sm">
         {name} can sign in as <span className="font-medium">{email}</span> with this password, and change it in Settings.
       </p>
@@ -35,7 +48,7 @@ export function TemporaryPassword({ name, email, password, onClose }: { name: st
           {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? "Copied" : "Copy"}
         </Button>
       </div>
-      <p className="mt-3 text-xs text-muted">Copy it now: it won&apos;t be shown again.</p>
+      <p className="mt-3 text-xs text-muted">{emailed ? "It won't be shown here again." : "Copy it now: it won't be shown again."}</p>
     </Modal>
   );
 }

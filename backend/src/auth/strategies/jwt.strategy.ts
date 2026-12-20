@@ -17,6 +17,10 @@ export interface JwtPayload {
   sub: string;
   email: string;
   role: string;
+  /** Issued at, in seconds */
+  iat?: number;
+  /** When the password was last reset at sign-in (ms; 0 for never). Older tokens lack it. */
+  pwc?: number;
 }
 
 @Injectable()
@@ -40,6 +44,17 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   async validate(request: Request, payload: JwtPayload): Promise<AuthUser> {
     const user = await this.usersService.findForSession(payload.sub);
     if (!user?.isActive) throw new UnauthorizedException();
+    // Signed in before the password was reset or set by a manager
+    const changed = user.passwordChangedAt?.getTime() ?? 0;
+    const stale =
+      payload.pwc === undefined
+        ? (payload.iat ?? 0) < Math.floor(changed / 1000)
+        : payload.pwc !== changed;
+    if (stale) {
+      throw new UnauthorizedException(
+        'Your password was changed. Sign in again.',
+      );
+    }
 
     const isSuperAdmin = user.role === Role.SUPER_ADMIN;
     if (!isSuperAdmin && user.organization?.status !== 'active') {

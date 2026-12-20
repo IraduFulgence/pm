@@ -2,6 +2,7 @@
 
 import { eachDayOfInterval, endOfMonth, endOfWeek, format, isSameDay, isSameMonth, startOfMonth, startOfWeek } from "date-fns";
 import { Eye, EyeOff } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { Button, Field, Input, Spinner } from "@/components/ui";
@@ -91,6 +92,9 @@ export default function LoginPage() {
                 {show ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>
             </div>
+            <Link href={email ? `/forgot-password?email=${encodeURIComponent(email)}` : "/forgot-password"} className="-mt-2 justify-self-end text-sm text-accent hover:underline">
+              Forgot password?
+            </Link>
             {error && (
               <p role="alert" className="rounded-lg bg-rose-500/10 px-3 py-2 text-sm text-rose-600 dark:text-rose-400">
                 {error}

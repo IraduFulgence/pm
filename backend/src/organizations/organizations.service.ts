@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
+import type { AuthUser } from '../common/auth-user.js';
 import { defined } from '../common/utils.js';
 import { Project } from '../projects/entities/project.entity.js';
 import { User } from '../users/entities/user.entity.js';
@@ -47,8 +48,8 @@ export class OrganizationsService {
     return this.withUsage(organization, members, projects);
   }
 
-  /** Creates the organization and its first admin, who gets a temporary password. */
-  async create(dto: CreateOrganizationDto) {
+  /** Creates the organization and its first admin, who gets a temporary password by email. */
+  async create(dto: CreateOrganizationDto, by: AuthUser) {
     const { id, admin, temporaryPassword } = await this.db.transaction(
       async (em) => {
         const organization = await em.save(
@@ -68,7 +69,18 @@ export class OrganizationsService {
         return { id: organization.id, ...created, admin: created.user };
       },
     );
-    return { organization: await this.findOne(id), admin, temporaryPassword };
+    const emailed = await this.usersService.emailCredentials(
+      admin,
+      temporaryPassword!,
+      'new',
+      by.userId,
+    );
+    return {
+      organization: await this.findOne(id),
+      admin,
+      temporaryPassword,
+      emailed,
+    };
   }
 
   async update(id: string, dto: UpdateOrganizationDto | UpdateSettingsDto) {

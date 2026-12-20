@@ -50,6 +50,12 @@ export const rolesToAdd = (user: User) => (isAdmin(user) ? ORG_ROLES : ORG_ROLES
 export const canManageMember = (user: User, member: Pick<Member, "role" | "orgId">) =>
   isSuperAdmin(user) || (isAdmin(user) && member.role !== "super_admin" && member.orgId === user?.orgId);
 
+/** Who may send someone new login details or set their password: admins for the people they manage, project managers for staff on their projects. */
+export const canSetPassword = (user: User, member: Pick<Member, "id" | "role" | "orgId">, projects: Pick<Project, "ownerId" | "memberIds">[]) =>
+  !!user &&
+  member.id !== user.id &&
+  (canManageMember(user, member) || (user.role === "project_manager" && member.role === "staff" && projects.some((p) => p.ownerId === member.id || p.memberIds.includes(member.id))));
+
 const MANAGER_ROUTES = ["/team", "/budget", "/risks", "/reports"];
 const PLATFORM_ROUTE = "/organizations";
 

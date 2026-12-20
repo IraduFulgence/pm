@@ -22,8 +22,7 @@ import type {
   TaskStatus,
   TimeEntry,
   WidgetId,
-  Workspace,
-} from "@/lib/types";
+  Workspace, SentLogin } from "@/lib/types";
 import { statusLabel, toISODate } from "@/lib/utils";
 import { useUI } from "./useUI";
 
@@ -37,6 +36,7 @@ const defaultSettings: Settings = {
   weekStartsOn: 1,
   dashboardWidgets: DEFAULT_WIDGETS,
   hiddenWidgets: [],
+  emailReminders: true,
 };
 
 type NewTask = Partial<Omit<Task, "id" | "number" | "createdAt" | "order" | "subtasks" | "comments">> & { title: string; projectId: ID };
@@ -71,7 +71,7 @@ interface State extends Data {
   clear: (what: "everything" | "organization" | "nothing") => void;
 
   // organizations
-  addOrganization: (o: Pick<Organization, "name" | "plan" | "currency"> & { adminName: string; adminEmail: string }) => Promise<string | null>;
+  addOrganization: (o: Pick<Organization, "name" | "plan" | "currency"> & { adminName: string; adminEmail: string }) => Promise<SentLogin | null>;
   updateOrganization: (id: ID, patch: Partial<Pick<Organization, "name" | "plan" | "status">>) => Promise<boolean>;
   clearProjects: () => Promise<boolean>;
 
@@ -132,11 +132,11 @@ interface State extends Data {
 
   // people
   /** Returns the new member's temporary password. They join the teams of `projectIds`. */
-  addMember: (m: NewMember & { projectIds?: ID[] }) => Promise<string | null>;
+  addMember: (m: NewMember & { projectIds?: ID[]; sendEmail?: boolean }) => Promise<SentLogin | null>;
   updateMember: (id: ID, patch: Partial<NewMember>) => Promise<boolean>;
   deleteMember: (id: ID) => Promise<boolean>;
-  /** Returns the member's new temporary password. */
-  resetPassword: (id: ID) => Promise<string | null>;
+  /** New login details with a temporary password, or the password a manager chose. Emailed unless `sendEmail` is false. */
+  resetPassword: (id: ID, options?: { password?: string; sendEmail?: boolean }) => Promise<SentLogin | null>;
 
   // settings
   updateSettings: (patch: Partial<Settings>) => void;
@@ -412,8 +412,8 @@ export const useStore = create<State>()((set, get) => {
 
     // ---------- organizations ----------
     addOrganization: async (o) => {
-      const created = await send(() => api.post<{ temporaryPassword: string }>("/organizations", o), reloadPlatform);
-      return created?.temporaryPassword ?? null;
+      const created = await send(() => api.post<Answer>("/organizations", o), reloadPlatform);
+      return created && sentLogin(created);
     },
     updateOrganization: (id, patch) => ok(() => api.patch(`/organizations/${id}`, patch), reloadPlatform),
     clearProjects: () => ok(() => api.delete("/workspace/projects"), "reload"),
@@ -580,18 +580,21 @@ export const useStore = create<State>()((set, get) => {
     // ---------- people ----------
     addMember: async (m) => {
       const platform = m.role === "super_admin";
-      const created = await send(() => api.post<{ temporaryPassword: string }>("/users", m, { platform }), platform ? reloadPlatform : "reload");
-      return created?.temporaryPassword ?? null;
+      const created = await send(() => api.post<Answer>("/users", m, { platform }), platform ? reloadPlatform : "reload");
+      return created && sentLogin(created);
     },
     updateMember: (id, patch) => ok(() => api.patch(`/users/${id}`, patch), "reload"),
     deleteMember: (id) => {
       const platform = get().platform.superAdmins.some((m) => m.id === id);
       return ok(() => api.delete(`/users/${id}`, { platform }), platform ? reloadPlatform : "reload");
     },
-    resetPassword: async (id) => (await send(() => api.post<{ temporaryPassword: string }>(`/users/${id}/reset-password`)))?.temporaryPassword ?? null,
+    resetPassword: async (id, options = {}) => {
+      const sent = await send(() => api.post<Answer>(`/users/${id}/reset-password`, options));
+      return sent && sentLogin(sent);
+    },
 
     // ---------- settings ----------
-    updateSettings: ({ workspaceName, currency, weekStartsOn, theme, dashboardWidgets, hiddenWidgets }) => {
+    updateSettings: ({ workspaceName, currency, weekStartsOn, theme, dashboardWidgets, hiddenWidgets, emailReminders }) => {
       const shared = Object.entries({ name: workspaceName, currency, weekStartsOn }).filter(([, v]) => v !== undefined);
       if (shared.length) {
         void send(
@@ -599,7 +602,7 @@ export const useStore = create<State>()((set, get) => {
           (organization) => set((s) => ({ organization, settings: s.me ? settingsFor(s.settings, s.me, organization) : s.settings })),
         );
       }
-      const personal = Object.entries({ theme, dashboardWidgets, hiddenWidgets }).filter(([, v]) => v !== undefined);
+      const personal = Object.entries({ theme, dashboardWidgets, hiddenWidgets, emailReminders }).filter(([, v]) => v !== undefined);
       if (personal.length) savePreferences(Object.fromEntries(personal));
     },
     setWidgetOrder: (ids) => savePreferences({ dashboardWidgets: ids }),
@@ -611,6 +614,9 @@ export const useStore = create<State>()((set, get) => {
 });
 
 // ---------- helpers ----------
+type Answer = { temporaryPassword?: string; emailed: boolean | null };
+const sentLogin = ({ temporaryPassword, emailed }: Answer): SentLogin => ({ password: temporaryPassword, emailed });
+
 export function taskKeyOf(task: Task, projects: Project[]) {
   return `${projects.find((p) => p.id === task.projectId)?.key ?? "TASK"}-${task.number}`;
 }

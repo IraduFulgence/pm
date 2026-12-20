@@ -36,6 +36,10 @@ class PreferencesDto {
   @ArrayMaxSize(50)
   @IsString({ each: true })
   hiddenWidgets?: string[];
+
+  @IsOptional()
+  @IsBoolean()
+  emailReminders?: boolean;
 }
 
 class Profile {
@@ -98,6 +102,20 @@ export class ChangePasswordDto {
   @MinLength(8)
   @MaxLength(72)
   newPassword: string;
+}
+
+/** A manager sending new login details (no password: a temporary one) or setting a password. */
+export class ResetPasswordDto {
+  @IsOptional()
+  @IsString()
+  @MinLength(8)
+  @MaxLength(72)
+  password?: string;
+
+  /** Email the login details to the member; on unless false */
+  @IsOptional()
+  @IsBoolean()
+  sendEmail?: boolean;
 }
 
 export class ListUsersDto {

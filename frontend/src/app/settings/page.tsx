@@ -50,6 +50,8 @@ export default function SettingsPage() {
 
         <PasswordCard />
 
+        <EmailCard />
+
         {isAdmin && org && (
           <Card className="grid gap-4 p-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
@@ -115,6 +117,64 @@ export default function SettingsPage() {
         )}
       </div>
     </>
+  );
+}
+
+function EmailCard() {
+  const { settings, updateSettings } = useStore();
+  const { isAdmin, canManage } = usePermissions();
+  const org = useOrg();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const run = async (action: () => Promise<string>) => {
+    setBusy(true);
+    setMessage("");
+    try {
+      setMessage(await action());
+    } catch (e) {
+      setMessage((e as Error).message);
+    }
+    setBusy(false);
+  };
+  const sendMine = async () => {
+    const { sent, empty } = await api.post<{ sent: boolean; empty: boolean }>("/reminders/me");
+    return empty ? "You have nothing open or overdue, so there's nothing to send." : sent ? "Sent. Check your inbox." : "The email couldn't be sent. Ask your administrator to check the email settings.";
+  };
+  const test = async () => {
+    const { to, provider } = await api.post<{ to: string; provider: string }>("/mail/test");
+    return `A test email went to ${to} through ${provider}.`;
+  };
+  if (!org && !isAdmin) return null;
+  return (
+    <Card className="p-4">
+      <h2 className="mb-3 font-semibold">Email</h2>
+      {org && (
+        <label className="flex items-start gap-3">
+          <input type="checkbox" checked={settings.emailReminders} onChange={(e) => updateSettings({ emailReminders: e.target.checked })} className="mt-0.5 h-4 w-4 accent-[var(--accent)]" />
+          <span>
+            <span className="block text-sm font-medium">Daily task email</span>
+            <span className="block text-sm text-muted">
+              Each morning: your overdue tasks, what&apos;s due today and what else is open{canManage ? ", and what's overdue in the projects you manage" : ""}. Nothing is sent on days with nothing to do.
+            </span>
+          </span>
+        </label>
+      )}
+      <div className="mt-3 flex flex-wrap gap-2">
+        {org && (
+          <Button size="sm" disabled={busy} onClick={() => void run(sendMine)}>
+            Send me today&apos;s email now
+          </Button>
+        )}
+        {isAdmin && (
+          <Button size="sm" disabled={busy} onClick={() => void run(test)}>
+            Send a test email
+          </Button>
+        )}
+      </div>
+      <p role="status" className={message ? "mt-3 text-sm" : "sr-only"}>
+        {message}
+      </p>
+    </Card>
   );
 }
 

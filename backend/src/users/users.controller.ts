@@ -21,6 +21,7 @@ import { CreateUserDto } from './dto/create-user.dto.js';
 import {
   ChangePasswordDto,
   ListUsersDto,
+  ResetPasswordDto,
   UpdateMeDto,
   UpdateUserDto,
 } from './dto/update-user.dto.js';
@@ -82,14 +83,16 @@ export class UsersController {
     return this.usersService.update(user, id, dto);
   }
 
+  // New login details, or a password the manager chose; emailed unless sendEmail is false
   @Post(':id/reset-password')
-  @Roles(...ADMINS)
+  @Roles(...MANAGERS)
   @HttpCode(HttpStatus.OK)
   resetPassword(
     @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ResetPasswordDto,
   ) {
-    return this.usersService.resetPassword(user, id);
+    return this.usersService.resetPassword(user, id, dto);
   }
 
   @Delete(':id')

@@ -4,7 +4,7 @@ import { ArrowRight, KeyRound, Pencil, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { Avatar, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Progress, Select, Stat, useSubmit } from "@/components/ui";
-import { TemporaryPassword } from "@/components/ui/TemporaryPassword";
+import { TemporaryPassword, type Login } from "@/components/ui/TemporaryPassword";
 import { PLANS, usageLabel } from "@/lib/plans";
 import type { Organization, PlanId } from "@/lib/types";
 import { CURRENCIES, fmtDate, pct } from "@/lib/utils";
@@ -16,12 +16,6 @@ const planSummary = (id: PlanId) => {
   const p = PLANS.find((x) => x.id === id)!;
   return `${p.seats ?? "Unlimited"} members, ${p.projects ?? "unlimited"} projects`;
 };
-
-interface Login {
-  name: string;
-  email: string;
-  password: string;
-}
 
 /** Super admin console: every organization renting a space on the platform. */
 export default function OrganizationsPage() {
@@ -138,11 +132,12 @@ export default function OrganizationsPage() {
                 <Button
                   size="icon"
                   variant="ghost"
-                  aria-label={`New password for ${m.name}`}
+                  aria-label={`Send new login details to ${m.name}`}
+                  title="Send new login details"
                   onClick={async () => {
-                    if (!confirm(`Give ${m.name} a new temporary password? The current one stops working.`)) return;
-                    const password = await s.resetPassword(m.id);
-                    if (password) setNewLogin({ name: m.name, email: m.email!, password });
+                    if (!confirm(`Email ${m.name} new login details? Their current password stops working.`)) return;
+                    const sent = await s.resetPassword(m.id);
+                    if (sent?.password) setNewLogin({ name: m.name, email: m.email!, password: sent.password, emailed: sent.emailed });
                   }}
                 >
                   <KeyRound size={14} />
@@ -195,9 +190,9 @@ function OrganizationModal({ org, onClose, onAdded }: { org?: Organization; onCl
     else
       void submit(
         () => addOrganization({ name, plan: f.plan, currency: f.currency, adminName: admin.name, adminEmail: admin.email }),
-        (password) => {
+        (sent) => {
           onClose();
-          onAdded({ ...admin, password });
+          onAdded({ ...admin, password: sent.password!, emailed: sent.emailed });
         },
       );
   };
@@ -264,9 +259,9 @@ function SuperAdminModal({ onClose, onAdded }: { onClose: () => void; onAdded: (
           const person = { name: f.name.trim(), email: f.email.trim() };
           void submit(
             () => addMember({ ...person, role: "super_admin", title: "Platform", color: "#475569", capacityHours: 40 }),
-            (password) => {
+            (sent) => {
               onClose();
-              onAdded({ ...person, password });
+              onAdded({ ...person, password: sent.password!, emailed: sent.emailed });
             },
           );
         }}

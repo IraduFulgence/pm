@@ -10,6 +10,8 @@ import * as bcrypt from 'bcrypt';
 import { randomBytes } from 'node:crypto';
 import { EntityManager, Repository, type FindOptionsWhere } from 'typeorm';
 import { AccessService } from '../access/access.service.js';
+import { MailService } from '../mail/mail.service.js';
+import { credentialsEmail, type CredentialsReason } from '../mail/templates.js';
 import { isAdmin, isManager, type AuthUser } from '../common/auth-user.js';
 import { defined } from '../common/utils.js';
 import { Organization } from '../organizations/entities/organization.entity.js';
@@ -19,13 +21,16 @@ import { Project } from '../projects/entities/project.entity.js';
 import type { CreateUserDto } from './dto/create-user.dto.js';
 import type {
   ChangePasswordDto,
+  ResetPasswordDto,
   UpdateMeDto,
   UpdateUserDto,
 } from './dto/update-user.dto.js';
 import { User } from './entities/user.entity.js';
 import { Role } from './enums/role.enum.js';
 
-type NewUser = Omit<CreateUserDto, 'projectIds'> & { orgId: string | null };
+type NewUser = Omit<CreateUserDto, 'projectIds' | 'sendEmail'> & {
+  orgId: string | null;
+};
 
 const HASH_ROUNDS = 10;
 
@@ -44,6 +49,7 @@ export class UsersService {
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
     private readonly access: AccessService,
+    private readonly mail: MailService,
   ) {}
 
   // ---------- for sign-in ----------
@@ -97,7 +103,7 @@ export class UsersService {
 
   async create(user: AuthUser, dto: CreateUserDto) {
     const isPlatform = user.role === Role.SUPER_ADMIN && !user.orgId;
-    const { projectIds = [], ...data } = dto;
+    const { projectIds = [], sendEmail = true, ...data } = dto;
     const role = dto.role ?? Role.STAFF;
     if (!isAdmin(user) && role !== Role.STAFF) {
       throw new ForbiddenException(
@@ -128,7 +134,39 @@ export class UsersService {
         return added;
       },
     );
-    return { ...created, user: toUser(created.user, user) };
+    const emailed = sendEmail
+      ? await this.emailCredentials(
+          created.user,
+          dto.password ?? created.temporaryPassword!,
+          'new',
+          user.userId,
+        )
+      : null;
+    return { ...created, user: toUser(created.user, user), emailed };
+  }
+
+  /** Emails someone their login details. False when the email couldn't be sent. */
+  async emailCredentials(
+    to: User,
+    password: string,
+    reason: CredentialsReason,
+    byId: string,
+  ): Promise<boolean> {
+    const em = this.userRepository.manager;
+    const [by, org] = await Promise.all([
+      em.findOneBy(User, { id: byId }),
+      to.orgId ? em.findOneBy(Organization, { id: to.orgId }) : null,
+    ]);
+    return this.mail.send(
+      credentialsEmail({
+        to: { email: to.email, name: to.name },
+        password,
+        reason,
+        organization: org?.name ?? null,
+        by: by?.name ?? 'An administrator',
+        appUrl: this.mail.appUrl,
+      }),
+    );
   }
 
   /** Adds a user inside a transaction, within the organization's plan. Not for controllers: it checks no permissions. */
@@ -213,18 +251,45 @@ export class UsersService {
     await this.setPassword(me.id, dto.newPassword);
   }
 
-  /** Gives a member a new temporary password, to pass on to them. */
-  async resetPassword(user: AuthUser, id: string) {
-    await this.load(user, id);
-    const temporaryPassword = newPassword();
-    await this.setPassword(id, temporaryPassword);
-    return { temporaryPassword };
+  /**
+   * A manager sends a member new login details with a temporary password, or
+   * sets the password they chose. Admins do this for their organization,
+   * project managers for staff on their projects. Their sessions end.
+   */
+  async resetPassword(user: AuthUser, id: string, dto: ResetPasswordDto = {}) {
+    if (id === user.userId) {
+      throw new ForbiddenException('Change your own password in Settings');
+    }
+    const target = await this.load(user, id);
+    if (!isAdmin(user)) await this.assertLeadsStaff(user, target);
+    const temporaryPassword = dto.password ? undefined : newPassword();
+    const password = dto.password ?? temporaryPassword!;
+    await this.setPassword(id, password, { endSessions: true });
+    const emailed =
+      dto.sendEmail === false
+        ? null
+        : await this.emailCredentials(
+            target,
+            password,
+            dto.password ? 'set' : 'reset',
+            user.userId,
+          );
+    return { temporaryPassword, emailed };
   }
 
-  private async setPassword(id: string, password: string) {
-    await this.userRepository.update(
+  /** With `endSessions`, sign-ins from before stop working. */
+  async setPassword(
+    id: string,
+    password: string,
+    { endSessions = false, em = this.userRepository.manager } = {},
+  ) {
+    await em.update(
+      User,
       { id },
-      { password: await bcrypt.hash(password, HASH_ROUNDS) },
+      {
+        password: await bcrypt.hash(password, HASH_ROUNDS),
+        ...(endSessions && { passwordChangedAt: new Date() }),
+      },
     );
   }
 
@@ -267,6 +332,21 @@ export class UsersService {
     if (atLimit(await em.countBy(User, { orgId }), seats)) {
       throw new ConflictException(
         `The ${label} plan allows ${seats} members. Upgrade it to add more.`,
+      );
+    }
+  }
+
+  /** Project managers look after the staff on projects they are on. */
+  private async assertLeadsStaff(user: AuthUser, target: User) {
+    const onProject = (who: string) =>
+      `(p."ownerId" = ${who} OR EXISTS (SELECT 1 FROM project_members m WHERE m."projectId" = p.id AND m."userId" = ${who}))`;
+    const shared: unknown[] = await this.userRepository.query(
+      `SELECT 1 FROM projects p WHERE p."orgId" = $1 AND ${onProject('$2')} AND ${onProject('$3')} LIMIT 1`,
+      [user.orgId, user.userId, target.id],
+    );
+    if (target.role !== Role.STAFF || !shared.length) {
+      throw new ForbiddenException(
+        'Project managers can only do this for staff on their projects',
       );
     }
   }

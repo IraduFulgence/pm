@@ -21,7 +21,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const suspended = useStore((s) => s.suspended);
   const signedOut = useAuth((s) => s.signedOut);
   const logout = useAuth((s) => s.logout);
-  const isLogin = pathname === "/login";
+  // Pages for people who aren't signed in
+  const isLogin = ["/login", "/forgot-password", "/reset-password"].includes(pathname);
   const allowed = canAccessRoute(user, pathname, !!org);
 
   let redirect: string | null = null;

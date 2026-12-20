@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { JwtModule, type JwtModuleOptions } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { PasswordReset } from './entities/password-reset.entity.js';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { AuthService } from './auth.service.js';
 import { AuthController } from './auth.controller.js';
@@ -13,6 +15,7 @@ import { RolesGuard } from './guards/roles.guard.js';
   imports: [
     UsersModule,
     PassportModule,
+    TypeOrmModule.forFeature([PasswordReset]),
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],

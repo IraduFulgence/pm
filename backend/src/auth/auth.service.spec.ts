@@ -24,6 +24,8 @@ describe('AuthService', () => {
         findByEmailWithPassword: () => Promise.resolve(user),
       } as never as UsersService,
       new JwtService({ secret: 'test' }),
+      {} as never,
+      {} as never,
     );
 
   it('accepts the right password', async () => {

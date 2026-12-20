@@ -63,13 +63,15 @@ Each project picks one (`src/lib/methodology.ts`), which decides the tools on it
 | Calendar | `/calendar` | Month view of due dates and milestones. **Drag a task onto another day to reschedule.** |
 | Timeline (Gantt) | `/timeline` | **Drag bars to move tasks; drag the right edge to change the due date.** Day/week/month zoom, milestones, today line. |
 | Milestones | `/milestones` | Key dates with progress from linked tasks. |
-| Team | `/team` | Members, roles, capacity and current workload. Admins add members here, and project managers add staff, which also creates their login and can put them on projects right away. |
+| Team | `/team` | Members, roles, capacity and current workload. Admins add members here, and project managers add staff, which also creates their login, emails it to them and can put them on projects right away. Admins, and project managers for their staff, can email someone new login details or set their password. |
 | Time tracking | `/time` | Weekly timesheet, live timer (also in the top bar and task drawer), manual logging, billable hours. |
 | Budget | `/budget` | Budget vs spend per project, spend by category, expense ledger. |
 | Risks & issues | `/risks` | Register scored by probability × impact, with a risk matrix and mitigation plans. |
 | Reports | `/reports` | Project health, staff performance on each project (completed, on time, open, overdue, points, hours), weekly throughput and open work, for one project or all, over a chosen period. **Download as PDF or Excel.** Project managers see the projects they are on. |
 | Activity | `/activity` | Workspace activity feed. |
-| Settings | `/settings` | Account and sign-out, organization name, plan usage, currency, week start, light/dark/system theme, password, JSON export. |
+| Sign-in help | `/forgot-password`, `/reset-password` | Emails a link to choose a new password. |
+| Sign-in help | `/forgot-password`, `/reset-password` | Emails a link to choose a new password. |
+| Settings | `/settings` | Account and sign-out, password, daily task email on or off, test email (admins), organization name, plan usage, currency, week start, light/dark/system theme, JSON export. |
 
 Every task opens in a detail drawer with status chips, fields, subtasks, comments, time logging and a timer. `⌘K` / `Ctrl+K` opens global search.
 
