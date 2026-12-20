@@ -1,5 +1,5 @@
 /** Where the backend runs. Set NEXT_PUBLIC_API_URL for anything but local development. */
-export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000/api").replace(/\/+$/, "");
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "https://pm-gfs1.onrender.com/api/").replace(/\/+$/, "");
 
 /** `status` is 0 when the server couldn't be reached. */
 export class ApiError extends Error {
