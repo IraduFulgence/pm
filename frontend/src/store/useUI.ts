@@ -39,6 +39,10 @@ interface UIState {
   projectFilter: ID | "all";
   setProjectFilter: (v: ID | "all") => void;
 
+  /** The "send for review" dialog, for a task staff want to finish */
+  reviewTaskId: ID | null;
+  askReview: (id: ID | null) => void;
+
   /** Short message shown at the bottom of the screen, e.g. why a move was refused */
   notice: string | null;
   notify: (message: string | null) => void;
@@ -50,6 +54,8 @@ interface UIState {
 export const useUI = create<UIState>((set, _get, store) => ({
   openTaskId: null,
   openTask: (id) => set({ openTaskId: id }),
+  reviewTaskId: null,
+  askReview: (id) => set({ reviewTaskId: id }),
   newTask: false,
   openNewTask: (defaults = {}) => set({ newTask: defaults }),
   closeNewTask: () => set({ newTask: false }),

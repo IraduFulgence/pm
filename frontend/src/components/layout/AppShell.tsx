@@ -6,6 +6,7 @@ import { Building2, Clock, LogOut, Menu, MoreHorizontal, Plus, Search, Square, X
 import { useEffect, useState, type ReactNode } from "react";
 import { Avatar, Button } from "@/components/ui";
 import { TaskDetail } from "@/components/tasks/TaskDetail";
+import { ReviewRequestModal } from "@/components/tasks/ReviewRequestModal";
 import { TaskFormModal } from "@/components/tasks/TaskFormModal";
 import { ProjectFormModal } from "@/components/projects/ProjectFormModal";
 import { Notice } from "@/components/layout/Notice";
@@ -67,12 +68,31 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Global overlays */}
       <TaskDetail />
+      <ReviewRequestModal />
+      <TaskLink />
       <TaskFormModal />
       <ProjectFormModal />
       <SearchPalette />
       <Notice />
     </div>
   );
+}
+
+/** Opens the task in a link such as /tasks?task=<id>, from an email, once the workspace has loaded. */
+function TaskLink() {
+  const loaded = useStore((s) => s.tasks.length > 0);
+  const openTask = useUI((s) => s.openTask);
+  useEffect(() => {
+    if (!loaded) return;
+    const url = new URL(window.location.href);
+    const id = url.searchParams.get("task");
+    if (!id) return;
+    if (useStore.getState().tasks.some((t) => t.id === id)) openTask(id);
+    else useUI.getState().notify("That task was deleted, or you can't see it.");
+    url.searchParams.delete("task");
+    window.history.replaceState(null, "", url);
+  }, [loaded, openTask]);
+  return null;
 }
 
 function SidebarContent({ onClose }: { onClose?: () => void }) {

@@ -23,6 +23,8 @@ interface OpenTask {
   orgId: string;
   dueDate: string | null;
   assigneeId: string | null;
+  reviewerId: string | null;
+  status: string;
   priority: string;
 }
 
@@ -203,7 +205,7 @@ export class RemindersService
     return this.db.query(
       `SELECT p.key || '-' || t.number AS key, t.title, p.name AS project,
               p."ownerId", p."orgId", to_char(t."dueDate", 'YYYY-MM-DD') AS "dueDate",
-              t."assigneeId", t.priority
+              t."assigneeId", t."reviewerId", t.status, t.priority
          FROM tasks t JOIN projects p ON p.id = t."projectId"
         WHERE p."orgId" = ANY($1) AND p.status IN ('planning', 'active')
           AND t.status <> 'done' AND (t.status <> 'backlog' OR t."dueDate" IS NOT NULL)`,
@@ -249,8 +251,16 @@ export class RemindersService
         : person.role === Role.PROJECT_MANAGER
           ? tasks.filter((t) => t.ownerId === person.id)
           : [];
+    const toReview = tasks.filter(
+      (t) => t.status === 'review' && t.reviewerId === person.id,
+    );
     const sections: ReminderSection[] = [
       { title: 'Overdue', urgent: true, ...show(mine.filter(isLate), 15) },
+      {
+        title: 'Waiting for your review',
+        review: true,
+        ...show(toReview, 15, true),
+      },
       {
         title: 'Due today',
         ...show(

@@ -14,8 +14,8 @@ export interface Organization {
   currency: string;
   weekStartsOn: 0 | 1;
   createdAt: string;
-  limits: { label: string; seats: number | null; projects: number | null }; // null = unlimited
-  usage: { members: number; projects: number };
+  limits: { label: string; seats: number | null; projects: number | null; storageMb: number | null }; // null = unlimited
+  usage: { members: number; projects: number; storage: number }; // storage in bytes
 }
 
 /** An organization as the super admin's list shows it. */
@@ -68,13 +68,34 @@ export interface Subtask {
   id: ID;
   title: string;
   done: boolean;
+  /** Someone on the team; may differ from the task's assignee */
+  assigneeId: ID | null;
+  dueDate: string | null;
 }
+
+/** A plain comment, or the note left with a review decision */
+export type CommentKind = "comment" | "approved" | "changes_requested";
 
 export interface Comment {
   id: ID;
   authorId: ID | null; // null once the author was removed
   body: string;
+  /** The thread it replies to; threads are one level deep */
+  parentId: ID | null;
+  kind: CommentKind;
+  editedAt: string | null;
   createdAt: string; // ISO datetime
+}
+
+/** A file on a task, or on one of its comments */
+export interface Attachment {
+  id: ID;
+  commentId: ID | null;
+  uploadedById: ID | null;
+  fileName: string;
+  mimeType: string;
+  size: number; // bytes
+  createdAt: string;
 }
 
 export interface Task {
@@ -92,6 +113,11 @@ export interface Task {
   labels: string[];
   subtasks: Subtask[];
   comments: Comment[];
+  attachments: Attachment[];
+  /** Who checks the work before it is done; the last reviewer stays afterwards */
+  reviewerId: ID | null;
+  /** Set while the task waits in Review */
+  reviewRequestedAt: string | null;
   milestoneId: ID | null;
   type: TaskType;
   storyPoints: number | null;

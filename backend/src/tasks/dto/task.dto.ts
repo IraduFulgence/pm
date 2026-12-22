@@ -147,6 +147,15 @@ export class ListTasksDto {
 export class CreateSubtaskDto {
   @IsText(300)
   title: string;
+
+  /** Someone on the project's team */
+  @IsOptional()
+  @IsUUID()
+  assigneeId?: string | null;
+
+  @IsOptional()
+  @IsDay()
+  dueDate?: string | null;
 }
 
 class SubtaskPatch {
@@ -155,13 +164,60 @@ class SubtaskPatch {
 
   @IsBoolean()
   done: boolean;
+
+  @IsOptional()
+  @IsUUID()
+  assigneeId: string | null;
+
+  @IsOptional()
+  @IsDay()
+  dueDate: string | null;
 }
 
 export class UpdateSubtaskDto extends PartialType(SubtaskPatch, {
   skipNullProperties: false,
 }) {}
 
+/** JSON, or a multipart form when files come with it (field `files`). */
 export class CreateCommentDto {
+  /** Optional when files come with the comment */
+  @IsOptional()
+  @IsString()
+  @MaxLength(10_000)
+  body?: string;
+
+  /** The comment this replies to */
+  @IsOptional()
+  @IsUUID()
+  parentId?: string;
+}
+
+export class UpdateCommentDto {
   @IsText(10_000)
   body: string;
+}
+
+export class RequestReviewDto {
+  /** Someone on the project's team, or an admin; not the assignee */
+  @IsUUID()
+  reviewerId: string;
+
+  /** Posted as a comment */
+  @IsOptional()
+  @IsString()
+  @MaxLength(10_000)
+  note?: string;
+}
+
+export class ReviewDecisionDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(10_000)
+  note?: string;
+}
+
+export class RequestChangesDto {
+  /** What needs to change */
+  @IsText(10_000)
+  note: string;
 }

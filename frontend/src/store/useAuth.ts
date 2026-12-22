@@ -133,10 +133,12 @@ export const useOrg = () => useStore((s) => s.organization) ?? undefined;
 
 /** How much of its plan the open organization uses. Only admins see every project; others go by the server's count. */
 export function useOrgUsage() {
-  const plan = useStore((s) => s.organization?.limits) ?? { label: "", seats: null, projects: null };
+  const plan = useStore((s) => s.organization?.limits) ?? { label: "", seats: null, projects: null, storageMb: null };
   const members = useStore((s) => s.members.length);
   const projects = useStore((s) => (isAdmin(s.me ?? undefined) ? s.projects.length : (s.organization?.usage.projects ?? 0)));
-  return { plan, members, projects };
+  // Bytes of task files; as of the last load
+  const storage = useStore((s) => s.organization?.usage.storage ?? 0);
+  return { plan, members, projects, storage };
 }
 
 export function usePermissions() {

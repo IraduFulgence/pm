@@ -119,6 +119,8 @@ export interface ReminderSection {
   title: string;
   /** Red heading */
   urgent?: boolean;
+  /** Tasks others did, waiting for this person's review */
+  review?: boolean;
   tasks: ReminderTask[];
   /** How many there are when `tasks` is shortened */
   total: number;
@@ -143,14 +145,23 @@ export function reminderEmail(o: {
     list.filter((s) => !!s.urgent === urgent).reduce((n, s) => n + s.total, 0);
   const overdue = count(mine, true);
   const open = count(mine, false) + overdue;
-  const summary = overdue
-    ? `You have ${overdue} overdue task${overdue === 1 ? '' : 's'}${open > overdue ? ` and ${open - overdue} more open` : ''}.`
-    : open
-      ? `You have ${open} open task${open === 1 ? '' : 's'}.`
-      : 'Some tasks in your projects are overdue.';
+  const reviews = o.sections.find((s) => s.review)?.total ?? 0;
+  const waiting = reviews
+    ? ` ${reviews} task${reviews === 1 ? ' is' : 's are'} waiting for your review.`
+    : '';
+  const summary =
+    (overdue
+      ? `You have ${overdue} overdue task${overdue === 1 ? '' : 's'}${open > overdue ? ` and ${open - overdue} more open` : ''}.`
+      : open
+        ? `You have ${open} open task${open === 1 ? '' : 's'}.`
+        : reviews
+          ? ''
+          : 'Some tasks in your projects are overdue.') + waiting;
   const subject = overdue
     ? `${overdue} overdue task${overdue === 1 ? '' : 's'}, ${fmtDay(o.today)}`
-    : `Your tasks for ${fmtDay(o.today)}`;
+    : !open && reviews
+      ? `${reviews} task${reviews === 1 ? '' : 's'} to review, ${fmtDay(o.today)}`
+      : `Your tasks for ${fmtDay(o.today)}`;
 
   const row = (t: ReminderTask) =>
     `<tr><td style="padding:9px 0;border-top:1px solid #f0f1f3;font-size:14px">
@@ -169,14 +180,14 @@ export function reminderEmail(o: {
     .join('');
   const html = layout(
     p(`Hi ${esc(o.to.name)},`) +
-      p(esc(summary)) +
+      p(esc(summary.trim())) +
       sections +
       button(`${o.appUrl}/tasks`, 'Open my tasks'),
     `Your daily reminder from ${esc(o.organization)}. To stop it, turn off “Daily task email” in Settings.`,
   );
   const text = `Hi ${o.to.name},
 
-${summary}
+${summary.trim()}
 ${o.sections
   .map(
     (s) =>
@@ -215,3 +226,73 @@ export function testEmail(o: {
     text: `Hi ${o.to.name},\n\n${text}`,
   };
 }
+
+export function reviewRequestEmail(o: {
+  to: To;
+  by: string;
+  task: string;
+  title: string;
+  project: string;
+  note: string;
+  link: string;
+}): Email {
+  const intro = `${o.by} asked you to review ${o.task} “${o.title}” in ${o.project}.`;
+  const html = layout(
+    p(`Hi ${esc(o.to.name)},`) +
+      p(esc(intro)) +
+      (o.note ? quote(o.note) : '') +
+      button(o.link, 'Review the task') +
+      p(
+        `<span style="color:${MUTED};font-size:13px">Approve it to mark it done, or ask for changes to send it back.</span>`,
+      ),
+    'You got this email because you were chosen as the reviewer.',
+  );
+  const text = `Hi ${o.to.name},
+
+${intro}
+${o.note ? `\n“${o.note}”\n` : ''}
+Review it: ${o.link}
+
+Approve it to mark it done, or ask for changes to send it back.`;
+  return {
+    to: o.to,
+    subject: `Review requested: ${o.task} ${o.title}`,
+    html,
+    text,
+  };
+}
+
+export function reviewResultEmail(o: {
+  to: To;
+  by: string;
+  approved: boolean;
+  task: string;
+  title: string;
+  note: string;
+  link: string;
+}): Email {
+  const intro = o.approved
+    ? `${o.by} approved ${o.task} “${o.title}”. It is done.`
+    : `${o.by} asked for changes to ${o.task} “${o.title}”. It is back in progress.`;
+  const html = layout(
+    p(`Hi ${esc(o.to.name)},`) +
+      p(esc(intro)) +
+      (o.note ? quote(o.note) : '') +
+      button(o.link, 'Open the task'),
+    'You got this email because the task is assigned to you.',
+  );
+  const text = `Hi ${o.to.name},
+
+${intro}
+${o.note ? `\n“${o.note}”\n` : ''}
+Open it: ${o.link}`;
+  return {
+    to: o.to,
+    subject: `${o.approved ? 'Approved' : 'Changes requested'}: ${o.task} ${o.title}`,
+    html,
+    text,
+  };
+}
+
+const quote = (text: string) =>
+  `<p style="margin:0 0 14px;padding:10px 14px;border-left:3px solid #e5e7eb;color:#374151;white-space:pre-wrap">${esc(text)}</p>`;

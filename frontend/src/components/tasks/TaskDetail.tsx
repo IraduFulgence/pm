@@ -1,9 +1,13 @@
 "use client";
 
 import { formatDistanceToNow } from "date-fns";
-import { Play, Plus, Square, Trash2, X } from "lucide-react";
+import { Play, Square, Trash2, X } from "lucide-react";
 import { useState } from "react";
-import { Avatar, Button, Drawer, Field, Input, Progress, Select, Textarea, useSubmit } from "@/components/ui";
+import { Button, Drawer, Field, Input, Progress, Select, Textarea, useSubmit } from "@/components/ui";
+import { Comments } from "@/components/tasks/Comments";
+import { TaskFiles } from "@/components/tasks/Files";
+import { ReviewPanel } from "@/components/tasks/ReviewPanel";
+import { Subtasks } from "@/components/tasks/Subtasks";
 import type { Priority, Task, TaskStatus, TaskType } from "@/lib/types";
 import { POINTS, TASK_TYPES, methodologyOf, openSprints, phasesOf } from "@/lib/methodology";
 import { isOnProject } from "@/lib/permissions";
@@ -44,10 +48,7 @@ function TaskDetailBody({ task, onClose }: { task: Task; onClose: () => void }) 
   // The title is edited here, so it can be empty for a moment while retyping
   const [title, setTitle] = useState<string | null>(null);
   const { busy, submit } = useSubmit();
-  const [newSub, setNewSub] = useState("");
-  const [comment, setComment] = useState("");
   const [logHours, setLogHours] = useState("");
-  const subDone = task.subtasks.filter((x) => x.done).length;
 
   return (
     <>
@@ -85,7 +86,7 @@ function TaskDetailBody({ task, onClose }: { task: Task; onClose: () => void }) 
       </div>
 
       <div className="scroll-thin flex-1 overflow-y-auto px-4 py-4 sm:px-6">
-        {!canWork && <p className="mb-3 rounded-lg bg-surface-2 px-3 py-2 text-xs text-muted">View only. You can update tasks that are assigned to you.</p>}
+        {!canWork && <p className="mb-3 rounded-lg bg-surface-2 px-3 py-2 text-xs text-muted">Only its assignee and managers change this task. You can comment, attach files and tick off subtasks assigned to you.</p>}
         <textarea
           readOnly={!canManage}
           aria-label="Task title"
@@ -117,6 +118,8 @@ function TaskDetailBody({ task, onClose }: { task: Task; onClose: () => void }) 
             </button>
           ))}
         </div>
+
+        <ReviewPanel task={task} />
 
         <div className="mt-4 grid grid-cols-2 gap-3">
           <Field label="Status">
@@ -247,49 +250,9 @@ function TaskDetailBody({ task, onClose }: { task: Task; onClose: () => void }) 
           </fieldset>
         </div>
 
-        {/* Subtasks */}
-        <section className="mt-6">
-          <div className="mb-2 flex items-center gap-2">
-            <h3 className="text-sm font-semibold">Subtasks</h3>
-            {task.subtasks.length > 0 && (
-              <span className="text-xs text-muted">
-                {subDone}/{task.subtasks.length}
-              </span>
-            )}
-          </div>
-          {task.subtasks.length > 0 && <Progress value={pct(subDone, task.subtasks.length)} className="mb-2" />}
-          <ul className="space-y-1">
-            {task.subtasks.map((st) => (
-              <li key={st.id} className="group flex items-center gap-2 rounded-lg px-1 py-1 hover:bg-surface-2">
-                <input type="checkbox" disabled={!canWork} checked={st.done} onChange={() => s.toggleSubtask(task.id, st.id)} className="h-4 w-4 accent-[var(--accent)]" />
-                <span className={cn("flex-1 text-sm", st.done && "text-muted line-through")}>{st.title}</span>
-                {canWork && (
-                  <button onClick={() => s.deleteSubtask(task.id, st.id)} className="text-muted opacity-0 group-hover:opacity-100" aria-label="Remove subtask">
-                    <X size={14} />
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-          {canWork && (
-            <form
-              className="mt-2 flex gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!newSub.trim()) return;
-                void submit(
-                  () => s.addSubtask(task.id, newSub.trim()),
-                  () => setNewSub(""),
-                );
-              }}
-            >
-              <Input value={newSub} onChange={(e) => setNewSub(e.target.value)} placeholder="Add a subtask" />
-              <Button type="submit" size="icon" disabled={busy} aria-label="Add subtask">
-                <Plus size={16} />
-              </Button>
-            </form>
-          )}
-        </section>
+        <Subtasks task={task} canWork={canWork} />
+
+        <TaskFiles task={task} />
 
         {/* Time */}
         <section className="mt-6">
@@ -321,47 +284,7 @@ function TaskDetailBody({ task, onClose }: { task: Task; onClose: () => void }) 
           )}
         </section>
 
-        {/* Comments */}
-        <section className="mt-6 pb-6">
-          <h3 className="mb-2 text-sm font-semibold">Comments</h3>
-          <ul className="space-y-3">
-            {task.comments.map((c) => {
-              const author = s.members.find((m) => m.id === c.authorId);
-              return (
-                <li key={c.id} className="flex gap-2.5">
-                  <Avatar member={author} size={28} />
-                  <div className="min-w-0 flex-1 rounded-lg bg-surface-2 px-3 py-2">
-                    <div className="flex items-baseline gap-2 text-xs">
-                      <span className="font-medium">{author?.name ?? "Platform or former member"}</span>
-                      <span className="text-muted">{formatDistanceToNow(new Date(c.createdAt), { addSuffix: true })}</span>
-                    </div>
-                    <p className="mt-0.5 whitespace-pre-wrap text-sm">{c.body}</p>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-          {canWork && (
-            <form
-              className="mt-3 flex flex-col gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!comment.trim()) return;
-                void submit(
-                  () => s.addComment(task.id, comment.trim()),
-                  () => setComment(""),
-                );
-              }}
-            >
-              <Textarea rows={2} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Write a comment…" />
-              <div className="flex justify-end">
-                <Button type="submit" variant="primary" size="sm" disabled={busy}>
-                  Comment
-                </Button>
-              </div>
-            </form>
-          )}
-        </section>
+        <Comments task={task} />
       </div>
       <div className="pb-safe flex items-center gap-2 border-t border-line px-4 py-2 text-xs text-muted">
         <span className={cn("h-2 w-2 rounded-full", statusDot(task.status))} />

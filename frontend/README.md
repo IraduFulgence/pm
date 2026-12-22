@@ -58,7 +58,8 @@ Each project picks one (`src/lib/methodology.ts`), which decides the tools on it
 | --- | --- | --- |
 | Dashboard | `/` | Widgets (stats, my tasks, status chart, deadlines, project progress, workload, risks, activity). **Drag widgets by the handle to rearrange**, hide/show via *Customize*. |
 | Projects | `/projects`, `/projects/[id]` | Project cards with progress; project page with Board, Overview, List, Timeline, Milestones, Budget and Risks tabs, plus Backlog, Phases and Insights depending on the method. |
-| Board (Kanban) | `/board` | **Drag cards between Backlog → To do → In progress → In review → Done** and reorder within a column. Filters by project, assignee, priority, text. |
+| Board (Kanban) | `/board` | **Drag cards between Backlog → To do → In progress → In review → Done** and reorder within a column. Staff who drag their card to In review or Done choose a reviewer instead. Filters by project, assignee, priority, text. |
+| Task details | any task, or a `?task=<id>` link | Fields, subtasks with their own assignee and due date, files, time, and comments with replies and files. Staff send finished work to a reviewer, who approves it (Done) or asks for changes. |
 | Tasks | `/tasks` | Sortable list, grouped by status or flat; quick complete toggle. |
 | Calendar | `/calendar` | Month view of due dates and milestones. **Drag a task onto another day to reschedule.** |
 | Timeline (Gantt) | `/timeline` | **Drag bars to move tasks; drag the right edge to change the due date.** Day/week/month zoom, milestones, today line. |

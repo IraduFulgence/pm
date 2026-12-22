@@ -62,6 +62,7 @@ describe('API (e2e)', () => {
         return res.body;
       };
     return {
+      token,
       get: call('get'),
       post: call('post'),
       patch: call('patch'),
@@ -86,6 +87,272 @@ describe('API (e2e)', () => {
     if (!found) throw new Error(`No “${name}”`);
     return found;
   };
+
+  describe('task collaboration', () => {
+    const sign = (name: string) => signIn(`${name}@pmk.dev`);
+    /** Ids of the demo people by first name */
+    const people = async () => {
+      const list: Json[] = await (await admin()).get('/users', 200);
+      const id = (first: string) =>
+        list.find((u) => (u.name as string).startsWith(first))!.id as string;
+      return {
+        amina: id('Amina'),
+        luka: id('Luka'),
+        sara: id('Sara'),
+        nina: id('Nina'),
+        jon: id('Jon'),
+        david: id('David'),
+      };
+    };
+    /** Sara's open tasks on Website Redesign */
+    const saraTasks = async () => {
+      const sara = await staff();
+      const web = named(await sara.get('/projects', 200), 'Website Redesign');
+      const tasks: Json[] = await sara.get(
+        `/tasks?projectId=${web.id}&assigneeId=${(await people()).sara}`,
+        200,
+      );
+      const open = tasks.filter((t) =>
+        ['todo', 'in_progress'].includes(t.status as string),
+      );
+      expect(open.length).toBeGreaterThan(1);
+      return open;
+    };
+
+    it('has staff finish their tasks through a reviewer', async () => {
+      const ids = await people();
+      const [task, other] = await saraTasks();
+      const sara = await staff();
+      const nina = await sign('nina');
+      const path = `/tasks/${task!.id}`;
+
+      await sara.patch(path, 403, { status: 'done' });
+      await sara.post(`${path}/move`, 403, { status: 'done' });
+      await sara.patch(path, 400, { status: 'review' });
+      await sara.post(`${path}/review`, 400, { reviewerId: ids.sara });
+      await sara.post(`${path}/review`, 400, { reviewerId: ids.david });
+
+      const sent = await sara.post(`${path}/review`, 200, {
+        reviewerId: ids.nina,
+        note: 'Ready, see the new header',
+      });
+      expect(sent).toMatchObject({ status: 'review', reviewerId: ids.nina });
+      expect(sent.reviewRequestedAt).toBeTruthy();
+      expect(sent.comments.at(-1).body).toBe('Ready, see the new header');
+      const [request_] = mailTo('nina@pmk.dev');
+      expect(request_!.subject).toContain('Review requested');
+      expect(request_!.text).toContain(
+        `https://app.test/tasks?task=${task!.id}`,
+      );
+
+      // Only the reviewer, or a manager, decides
+      await sara.post(`${path}/review/approve`, 403, {});
+      await (await sign('jon')).post(`${path}/review/approve`, 403, {});
+      await nina.post(`${path}/review/changes`, 400, {});
+      const back = await nina.post(`${path}/review/changes`, 200, {
+        note: 'The logo is blurry',
+      });
+      expect(back).toMatchObject({
+        status: 'in_progress',
+        reviewRequestedAt: null,
+      });
+      expect(back.comments.at(-1)).toMatchObject({
+        kind: 'changes_requested',
+        body: 'The logo is blurry',
+      });
+      expect(mailTo('sara@pmk.dev')[0]!.subject).toContain('Changes requested');
+      await nina.post(`${path}/review/approve`, 409, {});
+
+      // Sent again with the same reviewer, then approved
+      await sara.post(`${path}/move`, 200, { status: 'review' });
+      const done = await nina.post(`${path}/review/approve`, 200, {
+        note: 'Looks great',
+      });
+      expect(done.status).toBe('done');
+      expect(done.completedAt).toBeTruthy();
+      expect(done.comments.at(-1)).toMatchObject({ kind: 'approved' });
+      expect(mailTo('sara@pmk.dev')[1]!.subject).toContain('Approved');
+
+      // Admins can review too, and managers finish tasks directly
+      await sara.post(`/tasks/${other!.id}/review`, 200, {
+        reviewerId: ids.amina,
+      });
+      await (
+        await manager()
+      ).patch(`/tasks/${other!.id}`, 200, {
+        status: 'done',
+      });
+    });
+
+    it('lists reviews in the daily email', async () => {
+      const ids = await people();
+      const [task] = await saraTasks();
+      await (
+        await staff()
+      ).post(`/tasks/${task!.id}/review`, 200, {
+        reviewerId: ids.jon,
+      });
+      mails().length = 0;
+      await app.get(RemindersService).sendDaily();
+      expect(mailTo('jon@pmk.dev')[0]!.text).toContain(
+        'Waiting for your review',
+      );
+    });
+
+    it('gives subtasks their own assignee', async () => {
+      const ids = await people();
+      const [task] = await saraTasks();
+      const luka = await manager();
+      const path = `/tasks/${task!.id}/subtasks`;
+      await luka.post(path, 400, { title: 'Icons', assigneeId: ids.david });
+      const { subtasks } = await luka.post(path, 201, {
+        title: 'Icons',
+        assigneeId: ids.jon,
+        dueDate: '2027-01-15',
+      });
+      const part = subtasks.at(-1);
+      expect(part).toMatchObject({
+        assigneeId: ids.jon,
+        dueDate: '2027-01-15',
+      });
+
+      const jon = await sign('jon');
+      const ticked = await jon.patch(`${path}/${part.id}`, 200, { done: true });
+      expect(ticked.subtasks.at(-1).done).toBe(true);
+      await jon.patch(`${path}/${part.id}`, 403, { title: 'Mine now' });
+      await (
+        await sign('nina')
+      ).patch(`${path}/${part.id}`, 403, { done: false });
+      // The task's assignee splits up the work too
+      await (
+        await staff()
+      ).post(path, 201, { title: 'Copy', assigneeId: ids.nina });
+    });
+
+    it('threads comments that their authors can edit', async () => {
+      const [task] = await saraTasks();
+      const path = `/tasks/${task!.id}/comments`;
+      const jon = await sign('jon');
+      const sara = await staff();
+      const withJon = await jon.post(path, 201, { body: 'Can I help?' });
+      const root = withJon.comments.at(-1);
+      const reply = (
+        await sara.post(path, 201, {
+          body: 'Yes, take the icons',
+          parentId: root.id,
+        })
+      ).comments.at(-1);
+      expect(reply.parentId).toBe(root.id);
+      const deeper = (
+        await jon.post(path, 201, {
+          body: 'On it',
+          parentId: reply.id,
+        })
+      ).comments.at(-1);
+      expect(deeper.parentId).toBe(root.id);
+
+      const edited = await jon.patch(`${path}/${root.id}`, 200, {
+        body: 'Can I help with this?',
+      });
+      expect(
+        edited.comments.find((c: Json) => c.id === root.id).editedAt,
+      ).toBeTruthy();
+      await sara.patch(`${path}/${root.id}`, 403, { body: 'No' });
+      await sara.delete(`${path}/${root.id}`, 403);
+      await (await sign('david')).post(path, 404, { body: 'Hi' });
+      await sara.post(path, 400, { body: '  ' });
+
+      const after = await (await manager()).delete(`${path}/${root.id}`, 200);
+      expect(after.comments.map((c: Json) => c.id)).not.toContain(deeper.id);
+    });
+
+    it('keeps files on tasks and comments', async () => {
+      const [task] = await saraTasks();
+      const sara = await staff();
+      const path = `/api/tasks/${task!.id}`;
+      const upload = (token: string, url = `${path}/attachments`) =>
+        request(server()).post(url).set('Authorization', `Bearer ${token}`);
+
+      const res = await upload(sara.token)
+        .attach('files', Buffer.from('%PDF plan'), 'načrt.pdf')
+        .attach('files', Buffer.from('a,b'), 'data.csv')
+        .expect(201);
+      const files = (res.body as Json).attachments as Json[];
+      expect(files.map((f) => f.fileName)).toEqual(['načrt.pdf', 'data.csv']);
+      expect(files[0]).toMatchObject({ size: 9, commentId: null });
+      expect(files[0]).not.toHaveProperty('data');
+
+      const download = await request(server())
+        .get(`${path}/attachments/${files[0]!.id as string}`)
+        .set('Authorization', `Bearer ${sara.token}`)
+        .buffer(true)
+        .parse((r, done) => {
+          const chunks: Buffer[] = [];
+          r.on('data', (c: Buffer) => chunks.push(c));
+          r.on('end', () => done(null, Buffer.concat(chunks)));
+        })
+        .expect(200);
+      expect((download.body as Buffer).toString()).toBe('%PDF plan');
+      expect(download.headers['content-disposition']).toMatch(/^attachment;/);
+      expect(download.headers['x-content-type-options']).toBe('nosniff');
+      const david = await sign('david');
+      await david.get(
+        `/tasks/${task!.id}/attachments/${files[0]!.id as string}`,
+        404,
+      );
+
+      // A comment with a file, and a file alone
+      const commented = await upload(sara.token, `${path}/comments`)
+        .field('body', 'Screenshot attached')
+        .attach('files', Buffer.from('png'), 'screen.png')
+        .expect(201);
+      const comment = ((commented.body as Json).comments as Json[]).at(-1)!;
+      const onComment = ((commented.body as Json).attachments as Json[]).at(
+        -1,
+      )!;
+      expect(onComment).toMatchObject({
+        commentId: comment.id,
+        fileName: 'screen.png',
+      });
+      await upload(sara.token, `${path}/comments`)
+        .attach('files', Buffer.from('x'), 'only.txt')
+        .expect(201);
+
+      await upload(sara.token)
+        .attach('files', Buffer.alloc(10 * 1024 * 1024 + 1), 'big.bin')
+        .expect(413);
+      await upload(sara.token).expect(400);
+
+      // Uploaders and managers delete files
+      const jon = await sign('jon');
+      await jon.delete(
+        `/tasks/${task!.id}/attachments/${files[0]!.id as string}`,
+        403,
+      );
+      const left = await (
+        await manager()
+      ).delete(`/tasks/${task!.id}/attachments/${files[0]!.id as string}`, 200);
+      expect(left.attachments).toHaveLength(3);
+
+      // Counted against the plan
+      const orgs: Json[] = await (
+        await superAdmin()
+      ).get('/organizations', 200);
+      const usage = named(orgs, 'Brightline Digital').usage as Json;
+      expect(usage.storage).toBe(3 + 3 + 1);
+      // Starter allows 500 MB
+      await db.query(
+        `UPDATE organizations SET plan = 'starter' WHERE name = 'Brightline Digital'`,
+      );
+      await db.query(
+        `UPDATE attachments SET size = 500 * 1024 * 1024 WHERE "fileName" = 'data.csv'`,
+      );
+      const full = await upload(sara.token)
+        .attach('files', Buffer.from('x'), 'more.txt')
+        .expect(413);
+      expect((full.body as Json).message).toContain('500 MB');
+    });
+  });
 
   describe('email', () => {
     const login = (email: string, password: string) =>
@@ -688,10 +955,14 @@ describe('API (e2e)', () => {
       const mine = named(tasks, 'Pricing page layout').id as string;
       const theirs = named(tasks, 'Illustration set for features').id as string;
 
-      const moved = await sara.patch(`/tasks/${mine}`, 200, { status: 'done' });
+      // Staff finish through a review (see below); managers mark tasks done
+      await sara.patch(`/tasks/${mine}`, 403, { status: 'done' });
+      const moved = await (
+        await manager()
+      ).patch(`/tasks/${mine}`, 200, { status: 'done' });
       expect(moved.completedAt).toBeTruthy();
       expect(
-        (await sara.patch(`/tasks/${mine}`, 200, { status: 'review' }))
+        (await sara.patch(`/tasks/${mine}`, 200, { status: 'in_progress' }))
           .completedAt,
       ).toBeNull();
       await sara.patch(`/tasks/${mine}`, 403, { title: 'X' });
@@ -699,7 +970,8 @@ describe('API (e2e)', () => {
       await sara.delete(`/tasks/${mine}`, 403);
       await sara.post('/tasks', 403, { projectId: mine, title: 'X' });
       await sara.patch(`/tasks/${theirs}`, 403, { status: 'done' });
-      await sara.post(`/tasks/${theirs}/comments`, 403, { body: 'Hi' });
+      // Teammates can comment on each other's tasks
+      await sara.post(`/tasks/${theirs}/comments`, 201, { body: 'Hi' });
 
       const commented = await sara.post(`/tasks/${mine}/comments`, 201, {
         body: ' On it ',

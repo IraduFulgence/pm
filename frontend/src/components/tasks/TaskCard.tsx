@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, CheckSquare, MessageSquare } from "lucide-react";
+import { CalendarDays, CheckSquare, Eye, MessageSquare, Paperclip } from "lucide-react";
 import { TaskTypeIcon } from "@/components/tasks/TaskTypeIcon";
 import { Avatar, Badge } from "@/components/ui";
 import type { Task } from "@/lib/types";
@@ -10,6 +10,7 @@ import { useStore, taskKeyOf } from "@/store/useStore";
 export function TaskCard({ task, dragging, overlay, showProject = true }: { task: Task; dragging?: boolean; overlay?: boolean; showProject?: boolean }) {
   const projects = useStore((s) => s.projects);
   const assignee = useStore((s) => s.members.find((m) => m.id === task.assigneeId));
+  const reviewer = useStore((s) => (task.status === "review" ? s.members.find((m) => m.id === task.reviewerId) : undefined));
   const project = projects.find((p) => p.id === task.projectId);
   const pr = priorityMeta(task.priority);
   const overdue = isOverdue(task.dueDate, task.status);
@@ -58,6 +59,18 @@ export function TaskCard({ task, dragging, overlay, showProject = true }: { task
           <span className="flex items-center gap-1">
             <MessageSquare size={12} />
             {task.comments.length}
+          </span>
+        )}
+        {task.attachments.length > 0 && (
+          <span className="flex items-center gap-1" title="Files">
+            <Paperclip size={12} />
+            {task.attachments.length}
+          </span>
+        )}
+        {reviewer && (
+          <span className="flex min-w-0 items-center gap-1 text-violet-600 dark:text-violet-400" title={`Waiting for review by ${reviewer.name}`}>
+            <Eye size={12} className="shrink-0" />
+            <span className="truncate">{reviewer.name.split(" ")[0]}</span>
           </span>
         )}
         {task.storyPoints !== null && (

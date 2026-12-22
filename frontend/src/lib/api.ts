@@ -38,19 +38,22 @@ interface Options {
 
 type Method = "GET" | "POST" | "PATCH" | "DELETE";
 
-async function request<T>(method: Method, path: string, body?: unknown, { keepalive, platform }: Options = {}): Promise<T> {
+async function request<T>(method: Method, path: string, body?: unknown, { keepalive, platform, blob }: Options & { blob?: boolean } = {}): Promise<T> {
   const used = credentials;
   const headers: Record<string, string> = {};
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  // A form (with files) sets its own type and boundary
+  const form = body instanceof FormData;
+  if (body !== undefined && !form) headers["Content-Type"] = "application/json";
   if (used) headers.Authorization = `Bearer ${used.token}`;
   if (used?.orgId && !platform) headers["X-Org-Id"] = used.orgId;
 
   let response: Response;
   try {
-    response = await fetch(API_URL + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), keepalive });
+    response = await fetch(API_URL + path, { method, headers, body: body === undefined ? undefined : form ? body : JSON.stringify(body), keepalive });
   } catch {
     throw new ApiError(0, "Can't reach the server. Check your connection and try again.");
   }
+  if (response.ok && blob) return (await response.blob()) as T;
   const data: unknown = response.status === 204 ? undefined : await response.json().catch(() => undefined);
   if (response.ok) return data as T;
 
@@ -72,4 +75,16 @@ export const api = {
   post: <T = void>(path: string, body?: unknown, options?: Options) => request<T>("POST", path, body, options),
   patch: <T = void>(path: string, body: unknown, options?: Options) => request<T>("PATCH", path, body, options),
   delete: (path: string, options?: Options) => request<void>("DELETE", path, undefined, options),
+  /** A file, such as a task attachment */
+  blob: (path: string) => request<Blob>("GET", path, undefined, { blob: true }),
 };
+
+/** Saves a downloaded file under its name. */
+export function saveFile(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const a = Object.assign(document.createElement("a"), { href: url, download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}

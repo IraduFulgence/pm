@@ -10,8 +10,14 @@ import {
   Patch,
   Post,
   Query,
+  Res,
+  StreamableFile,
+  UploadedFiles,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FilesInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
@@ -23,10 +29,28 @@ import {
   CreateTaskDto,
   ListTasksDto,
   MoveTaskDto,
+  RequestChangesDto,
+  RequestReviewDto,
+  ReviewDecisionDto,
+  UpdateCommentDto,
   UpdateSubtaskDto,
   UpdateTaskDto,
 } from './dto/task.dto.js';
-import { TasksService } from './tasks.service.js';
+import {
+  MAX_FILE_BYTES,
+  MAX_FILES,
+  TasksService,
+  type UploadedFile,
+} from './tasks.service.js';
+
+/** Up to five files in the `files` field, kept in memory; names may be in any language. */
+const Upload = () =>
+  UseInterceptors(
+    FilesInterceptor('files', MAX_FILES, {
+      limits: { fileSize: MAX_FILE_BYTES, files: MAX_FILES },
+      defParamCharset: 'utf8',
+    } as Parameters<typeof FilesInterceptor>[2]),
+  );
 
 @Controller('tasks')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -91,7 +115,7 @@ export class TasksController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: CreateSubtaskDto,
   ) {
-    return this.tasksService.addSubtask(user, id, dto.title);
+    return this.tasksService.addSubtask(user, id, dto);
   }
 
   @Patch(':id/subtasks/:subtaskId')
@@ -113,12 +137,103 @@ export class TasksController {
     return this.tasksService.removeSubtask(user, id, subtaskId);
   }
 
+  // JSON, or a multipart form with files
   @Post(':id/comments')
+  @Upload()
   addComment(
     @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: CreateCommentDto,
+    @UploadedFiles() files: UploadedFile[] = [],
   ) {
-    return this.tasksService.addComment(user, id, dto.body);
+    return this.tasksService.addComment(user, id, dto, files);
+  }
+
+  @Patch(':id/comments/:commentId')
+  editComment(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('commentId', ParseUUIDPipe) commentId: string,
+    @Body() dto: UpdateCommentDto,
+  ) {
+    return this.tasksService.editComment(user, id, commentId, dto.body);
+  }
+
+  @Delete(':id/comments/:commentId')
+  removeComment(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('commentId', ParseUUIDPipe) commentId: string,
+  ) {
+    return this.tasksService.removeComment(user, id, commentId);
+  }
+
+  @Post(':id/attachments')
+  @Upload()
+  addAttachments(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFiles() files: UploadedFile[] = [],
+  ) {
+    return this.tasksService.addAttachments(user, id, files);
+  }
+
+  // Always a download, never shown in the browser, so an uploaded page can't run scripts here
+  @Get(':id/attachments/:attachmentId')
+  async download(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('attachmentId', ParseUUIDPipe) attachmentId: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const file = await this.tasksService.attachment(user, id, attachmentId);
+    res.attachment(file.fileName);
+    res.set({
+      'Content-Type': file.mimeType,
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'private, no-store',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+    });
+    return new StreamableFile(file.data);
+  }
+
+  @Delete(':id/attachments/:attachmentId')
+  removeAttachment(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('attachmentId', ParseUUIDPipe) attachmentId: string,
+  ) {
+    return this.tasksService.removeAttachment(user, id, attachmentId);
+  }
+
+  // Review: staff send their work to a reviewer, who approves or asks for changes
+  @Post(':id/review')
+  @HttpCode(HttpStatus.OK)
+  requestReview(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: RequestReviewDto,
+  ) {
+    return this.tasksService.requestReview(user, id, dto);
+  }
+
+  @Post(':id/review/approve')
+  @HttpCode(HttpStatus.OK)
+  approve(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ReviewDecisionDto,
+  ) {
+    return this.tasksService.approve(user, id, dto.note);
+  }
+
+  @Post(':id/review/changes')
+  @HttpCode(HttpStatus.OK)
+  requestChanges(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: RequestChangesDto,
+  ) {
+    return this.tasksService.requestChanges(user, id, dto.note);
   }
 }

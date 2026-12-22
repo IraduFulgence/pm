@@ -61,6 +61,8 @@ type TaskSeed = Seed<
     | 'phase'
     | 'subtasks'
     | 'comments'
+    | 'attachments'
+    | 'reviewer'
   >
 > & {
   subtasks: Seed<Subtask, 'id' | 'title' | 'done'>[];
@@ -1150,6 +1152,9 @@ export function createDemoData(now = new Date()) {
         dueDate: d(due),
         estimateHours: est,
         labels,
+        reviewerId: null,
+        reviewRequestedAt:
+          status === 'review' ? subHours(now, 3 + i).toISOString() : null,
         subtasks:
           i % 3 === 0
             ? [

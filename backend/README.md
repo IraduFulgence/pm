@@ -88,6 +88,10 @@ Without a provider nothing is sent: emails go to the log (with their text outsid
 
 The server checks every 10 minutes whether the day's emails are due and sends each person at most one a day. A free Render instance sleeps when idle, so the `Daily task reminders` GitHub workflow calls `/api/reminders/run` each morning, which also wakes it. It needs the repository secrets `CRON_SECRET` (the same value as on Render) and `BACKEND_URL` (such as `https://pm-gfs1.onrender.com`); without them it does nothing.
 
+## Files
+
+Task and comment attachments are kept in PostgreSQL, so nothing else needs setting up and they survive Render's restarts. Each file can be up to 10 MB, and each plan has a storage limit (Starter 500 MB, Business 5 GB, Enterprise unlimited). Neon's free plan holds 0.5 GB in all, so move to a bigger database plan, or to object storage such as S3 or Cloudflare R2, before customers upload much.
+
 ## Deployment
 
 The Render service is described in the repository-root `render.yaml`. Create the

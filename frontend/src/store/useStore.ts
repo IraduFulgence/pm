@@ -1,7 +1,7 @@
 "use client";
 
 import { create } from "zustand";
-import { ApiError, api } from "@/lib/api";
+import { ApiError, api, saveFile } from "@/lib/api";
 import { blockingPhase, methodologyOf } from "@/lib/methodology";
 import { canManageProject } from "@/lib/permissions";
 import type {
@@ -22,7 +22,7 @@ import type {
   TaskStatus,
   TimeEntry,
   WidgetId,
-  Workspace, SentLogin } from "@/lib/types";
+  Workspace, SentLogin, Attachment } from "@/lib/types";
 import { statusLabel, toISODate } from "@/lib/utils";
 import { useUI } from "./useUI";
 
@@ -90,10 +90,21 @@ interface State extends Data {
   deleteTask: (id: ID) => Promise<boolean>;
   /** Move a task into `status`, placed between `prevId` and `nextId` (either can be null). */
   moveTask: (id: ID, status: TaskStatus, prevId: ID | null, nextId: ID | null) => void;
-  addSubtask: (taskId: ID, title: string) => Promise<boolean>;
+  addSubtask: (taskId: ID, subtask: { title: string; assigneeId?: ID | null; dueDate?: string | null }) => Promise<boolean>;
+  updateSubtask: (taskId: ID, subtaskId: ID, patch: Partial<Pick<Subtask, "title" | "assigneeId" | "dueDate">>) => void;
   toggleSubtask: (taskId: ID, subtaskId: ID) => void;
   deleteSubtask: (taskId: ID, subtaskId: ID) => void;
-  addComment: (taskId: ID, body: string) => Promise<boolean>;
+  /** A comment or a reply, with any files */
+  addComment: (taskId: ID, comment: { body: string; parentId?: ID; files?: File[] }) => Promise<boolean>;
+  editComment: (taskId: ID, commentId: ID, body: string) => Promise<boolean>;
+  deleteComment: (taskId: ID, commentId: ID) => void;
+  uploadFiles: (taskId: ID, files: File[]) => Promise<boolean>;
+  deleteAttachment: (taskId: ID, attachmentId: ID) => void;
+  downloadAttachment: (taskId: ID, attachment: Attachment) => Promise<void>;
+  /** Staff send their work to a reviewer, who approves (done) or asks for changes (back in progress). */
+  requestReview: (taskId: ID, reviewerId: ID, note: string) => Promise<boolean>;
+  approveTask: (taskId: ID, note: string) => Promise<boolean>;
+  requestChanges: (taskId: ID, note: string) => Promise<boolean>;
 
   // milestones
   addMilestone: (m: Omit<Milestone, "id">) => Promise<boolean>;
@@ -240,7 +251,7 @@ export const useStore = create<State>()((set, get) => {
   const reloadPlatform = () => void get().loadPlatform().catch(() => {});
 
   function applyWorkspace({ organization, me, ...data }: Workspace) {
-    set((s) => ({ ...data, projects: data.projects.map(withBudget), organization, me, suspended: false, settings: settingsFor(s.settings, me, organization) }));
+    set((s) => ({ ...data, tasks: data.tasks.map(fullTask), projects: data.projects.map(withBudget), organization, me, suspended: false, settings: settingsFor(s.settings, me, organization) }));
   }
 
   function settingsFor(current: Settings, me: Me, organization: Organization | null): Settings {
@@ -259,7 +270,7 @@ export const useStore = create<State>()((set, get) => {
   const waiting = new Map<ID, { patch: Partial<Task>; timer: ReturnType<typeof setTimeout> }>();
   const lanes = new Map<ID, Promise<unknown>>();
 
-  const showTask = (task: Task) => set((s) => ({ tasks: replace(s.tasks, task) }));
+  const showTask = (task: Task) => set((s) => ({ tasks: replace(s.tasks, fullTask(task)) }));
 
   /** Run a request for a task after its earlier ones, then show the server's version unless newer edits are waiting. */
   function inLane(id: ID, request: () => Promise<Task>): Promise<Task | null> {
@@ -330,6 +341,11 @@ export const useStore = create<State>()((set, get) => {
     const problem = phaseProblem(next, before);
     if (problem) {
       notify(problem);
+      return false;
+    }
+    // Staff finish through a reviewer: ask who, instead of moving the task
+    if (next.status !== before.status && !canManageProject(me ?? undefined, project) && (next.status === "done" || (next.status === "review" && !next.reviewerId))) {
+      useUI.getState().askReview(id);
       return false;
     }
     if (next.status !== before.status) {
@@ -441,7 +457,7 @@ export const useStore = create<State>()((set, get) => {
     addTask: async (t) => {
       const task = await send(
         () => api.post<Task>("/tasks", t),
-        (created) => set((s) => ({ tasks: [...s.tasks, created] })),
+        (created) => set((s) => ({ tasks: [...s.tasks, fullTask(created)] })),
       );
       return task?.id ?? null;
     },
@@ -468,7 +484,13 @@ export const useStore = create<State>()((set, get) => {
       else if (next !== undefined) order = next - 1000;
       if (changeTask(id, { status, order })) void afterEdits(id, () => api.post<Task>(`/tasks/${id}/move`, { status, prevId, nextId }));
     },
-    addSubtask: async (taskId, title) => !!(await afterEdits(taskId, () => api.post<Task>(`/tasks/${taskId}/subtasks`, { title }))),
+    addSubtask: async (taskId, subtask) => !!(await afterEdits(taskId, () => api.post<Task>(`/tasks/${taskId}/subtasks`, subtask))),
+    updateSubtask: (taskId, subtaskId, patch) => {
+      const task = get().tasks.find((t) => t.id === taskId);
+      if (!task) return;
+      showTask({ ...task, subtasks: patched<Subtask>(task.subtasks, subtaskId, patch) });
+      void afterEdits(taskId, () => api.patch<Task>(`/tasks/${taskId}/subtasks/${subtaskId}`, patch));
+    },
     toggleSubtask: (taskId, subtaskId) => {
       const task = get().tasks.find((t) => t.id === taskId);
       const subtask = task?.subtasks.find((x) => x.id === subtaskId);
@@ -483,7 +505,47 @@ export const useStore = create<State>()((set, get) => {
       showTask({ ...task, subtasks: without(task.subtasks, subtaskId) });
       void afterEdits(taskId, () => api.delete(`/tasks/${taskId}/subtasks/${subtaskId}`).then(() => api.get<Task>(`/tasks/${taskId}`)));
     },
-    addComment: async (taskId, body) => !!(await afterEdits(taskId, () => api.post<Task>(`/tasks/${taskId}/comments`, { body }))),
+    addComment: async (taskId, { body, parentId, files = [] }) => {
+      let payload: object | FormData = { body, parentId };
+      if (files.length) {
+        const form = new FormData();
+        form.append("body", body);
+        if (parentId) form.append("parentId", parentId);
+        files.forEach((f) => form.append("files", f));
+        payload = form;
+      }
+      return !!(await afterEdits(taskId, () => api.post<Task>(`/tasks/${taskId}/comments`, payload)));
+    },
+    editComment: async (taskId, commentId, body) => !!(await afterEdits(taskId, () => api.patch<Task>(`/tasks/${taskId}/comments/${commentId}`, { body }))),
+    deleteComment: (taskId, commentId) => {
+      const task = get().tasks.find((t) => t.id === taskId);
+      if (!task) return;
+      // Replies and files go with it
+      const gone = new Set([commentId, ...task.comments.filter((c) => c.parentId === commentId).map((c) => c.id)]);
+      showTask({ ...task, comments: task.comments.filter((c) => !gone.has(c.id)), attachments: task.attachments.filter((a) => !a.commentId || !gone.has(a.commentId)) });
+      void afterEdits(taskId, () => api.delete(`/tasks/${taskId}/comments/${commentId}`).then(() => api.get<Task>(`/tasks/${taskId}`)));
+    },
+    uploadFiles: async (taskId, files) => {
+      const form = new FormData();
+      files.forEach((f) => form.append("files", f));
+      return !!(await afterEdits(taskId, () => api.post<Task>(`/tasks/${taskId}/attachments`, form)));
+    },
+    deleteAttachment: (taskId, attachmentId) => {
+      const task = get().tasks.find((t) => t.id === taskId);
+      if (!task) return;
+      showTask({ ...task, attachments: without(task.attachments, attachmentId) });
+      void afterEdits(taskId, () => api.delete(`/tasks/${taskId}/attachments/${attachmentId}`).then(() => api.get<Task>(`/tasks/${taskId}`)));
+    },
+    downloadAttachment: async (taskId, attachment) => {
+      try {
+        saveFile(await api.blob(`/tasks/${taskId}/attachments/${attachment.id}`), attachment.fileName);
+      } catch (error) {
+        notify((error as Error).message);
+      }
+    },
+    requestReview: async (taskId, reviewerId, note) => !!(await afterEdits(taskId, () => api.post<Task>(`/tasks/${taskId}/review`, { reviewerId, note }))),
+    approveTask: async (taskId, note) => !!(await afterEdits(taskId, () => api.post<Task>(`/tasks/${taskId}/review/approve`, { note }))),
+    requestChanges: async (taskId, note) => !!(await afterEdits(taskId, () => api.post<Task>(`/tasks/${taskId}/review/changes`, { note }))),
 
     // ---------- milestones ----------
     addMilestone: async (m) =>
@@ -614,6 +676,17 @@ export const useStore = create<State>()((set, get) => {
 });
 
 // ---------- helpers ----------
+
+/** Fills in what an older server leaves out, such as files and reviewers, so a deploy in progress doesn't break the screens. */
+const fullTask = (t: Task): Task => ({
+  ...t,
+  attachments: t.attachments ?? [],
+  reviewerId: t.reviewerId ?? null,
+  reviewRequestedAt: t.reviewRequestedAt ?? null,
+  subtasks: t.subtasks.map((st) => ({ ...st, assigneeId: st.assigneeId ?? null, dueDate: st.dueDate ?? null })),
+  comments: t.comments.map((c) => ({ ...c, parentId: c.parentId ?? null, kind: c.kind ?? "comment", editedAt: c.editedAt ?? null })),
+});
+
 type Answer = { temporaryPassword?: string; emailed: boolean | null };
 const sentLogin = ({ temporaryPassword, emailed }: Answer): SentLogin => ({ password: temporaryPassword, emailed });
 

@@ -13,6 +13,7 @@ import type {
   UpdateSettingsDto,
 } from './dto/organization.dto.js';
 import { Organization } from './entities/organization.entity.js';
+import { storageUsed } from '../tasks/tasks.service.js';
 import { PLANS } from './plans.js';
 
 @Injectable()
@@ -23,14 +24,21 @@ export class OrganizationsService {
   ) {}
 
   async findAll() {
-    const [organizations, members, projects, admins] = await Promise.all([
-      this.db.manager.find(Organization, { order: { name: 'ASC' } }),
-      this.countPerOrganization(User),
-      this.countPerOrganization(Project),
-      this.db.manager.find(User, { where: { role: Role.ADMIN } }),
-    ]);
+    const [organizations, members, projects, admins, storage] =
+      await Promise.all([
+        this.db.manager.find(Organization, { order: { name: 'ASC' } }),
+        this.countPerOrganization(User),
+        this.countPerOrganization(Project),
+        this.db.manager.find(User, { where: { role: Role.ADMIN } }),
+        this.storagePerOrganization(),
+      ]);
     return organizations.map((o) => ({
-      ...this.withUsage(o, members.get(o.id) ?? 0, projects.get(o.id) ?? 0),
+      ...this.withUsage(
+        o,
+        members.get(o.id) ?? 0,
+        projects.get(o.id) ?? 0,
+        storage.get(o.id) ?? 0,
+      ),
       admins: admins
         .filter((a) => a.orgId === o.id)
         .map(({ id, name, email }) => ({ id, name, email })),
@@ -41,11 +49,12 @@ export class OrganizationsService {
   async findOne(id: string) {
     const organization = await this.db.manager.findOneBy(Organization, { id });
     if (!organization) throw new NotFoundException('Organization not found');
-    const [members, projects] = await Promise.all([
+    const [members, projects, storage] = await Promise.all([
       this.db.manager.countBy(User, { orgId: id }),
       this.db.manager.countBy(Project, { orgId: id }),
+      storageUsed(this.db.manager, id),
     ]);
-    return this.withUsage(organization, members, projects);
+    return this.withUsage(organization, members, projects, storage);
   }
 
   /** Creates the organization and its first admin, who gets a temporary password by email. */
@@ -91,8 +100,27 @@ export class OrganizationsService {
     return this.findOne(id);
   }
 
-  private withUsage(o: Organization, members: number, projects: number) {
-    return { ...o, limits: PLANS[o.plan], usage: { members, projects } };
+  /** `storage` is in bytes */
+  private withUsage(
+    o: Organization,
+    members: number,
+    projects: number,
+    storage: number,
+  ) {
+    return {
+      ...o,
+      limits: PLANS[o.plan],
+      usage: { members, projects, storage },
+    };
+  }
+
+  private async storagePerOrganization() {
+    const rows = await this.db.manager.query<{ orgId: string; used: string }[]>(
+      `SELECT p."orgId", SUM(a.size) AS used FROM attachments a
+         JOIN tasks t ON t.id = a."taskId" JOIN projects p ON p.id = t."projectId"
+        GROUP BY p."orgId"`,
+    );
+    return new Map(rows.map((r) => [r.orgId, Number(r.used)]));
   }
 
   private async countPerOrganization(entity: typeof User | typeof Project) {

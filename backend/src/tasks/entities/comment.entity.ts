@@ -9,6 +9,7 @@ import {
   type Relation,
 } from 'typeorm';
 import { User } from '../../users/entities/user.entity.js';
+import type { CommentKind } from '../../common/enums.js';
 import { Task } from './task.entity.js';
 
 @Entity('comments')
@@ -34,6 +35,21 @@ export class Comment {
 
   @Column('text')
   body: string;
+
+  /** The comment this replies to. Replies to a reply join the same thread, so threads are one level deep. */
+  @Column({ type: 'uuid', nullable: true })
+  @Index()
+  parentId: string | null;
+
+  @ManyToOne(() => Comment, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'parentId' })
+  parent: Relation<Comment> | null;
+
+  @Column({ type: 'varchar', length: 20, default: 'comment' })
+  kind: CommentKind;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  editedAt: Date | null;
 
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;

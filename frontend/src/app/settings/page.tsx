@@ -6,6 +6,7 @@ import { Avatar, Button, Card, Field, Input, PageHeader, Segmented, Select, useS
 import { api } from "@/lib/api";
 import { roleLabel } from "@/lib/permissions";
 import { usageLabel } from "@/lib/plans";
+import { fmtBytes } from "@/components/tasks/Files";
 import { CURRENCIES } from "@/lib/utils";
 import { useAuth, useOrg, useOrgUsage, usePermissions } from "@/store/useAuth";
 import { useStore } from "@/store/useStore";
@@ -57,7 +58,7 @@ export default function SettingsPage() {
             <div className="sm:col-span-2">
               <h2 className="font-semibold">Organization</h2>
               <p className="text-sm text-muted">
-                {usage.plan.label} plan: {usageLabel(usage.members, usage.plan.seats)} members, {usageLabel(usage.projects, usage.plan.projects)} projects
+                {usage.plan.label} plan: {usageLabel(usage.members, usage.plan.seats)} members, {usageLabel(usage.projects, usage.plan.projects)} projects, {fmtBytes(usage.storage)} of {usage.plan.storageMb === null ? "unlimited" : usage.plan.storageMb >= 1000 ? `${usage.plan.storageMb / 1000} GB` : `${usage.plan.storageMb} MB`} file storage
               </p>
             </div>
             <Field label="Organization name">

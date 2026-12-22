@@ -23,6 +23,7 @@ import { Phase } from '../../phases/entities/phase.entity.js';
 import { Project } from '../../projects/entities/project.entity.js';
 import { Sprint } from '../../sprints/entities/sprint.entity.js';
 import { User } from '../../users/entities/user.entity.js';
+import { Attachment } from './attachment.entity.js';
 import { Comment } from './comment.entity.js';
 import { Subtask } from './subtask.entity.js';
 
@@ -114,6 +115,22 @@ export class Task {
   /** Position within its column; new places are found between two neighbors */
   @Column({ type: 'double precision', default: 1000 })
   order: number;
+
+  /** Who checks the work before it is done; the last one stays after the review */
+  @Column({ type: 'uuid', nullable: true })
+  @Index()
+  reviewerId: string | null;
+
+  @ManyToOne(() => User, { onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'reviewerId' })
+  reviewer: Relation<User> | null;
+
+  /** Set while the task waits in Review */
+  @Column({ type: 'timestamptz', nullable: true })
+  reviewRequestedAt: Date | null;
+
+  @OneToMany(() => Attachment, (attachment) => attachment.task)
+  attachments: Relation<Attachment>[];
 
   @OneToMany(() => Subtask, (subtask) => subtask.task)
   subtasks: Relation<Subtask>[];

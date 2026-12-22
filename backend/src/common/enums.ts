@@ -43,6 +43,14 @@ export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
 export const TASK_TYPES = ['story', 'task', 'bug'] as const;
 export type TaskType = (typeof TASK_TYPES)[number];
 
+/** A plain comment, or the note left with a review decision */
+export const COMMENT_KINDS = [
+  'comment',
+  'approved',
+  'changes_requested',
+] as const;
+export type CommentKind = (typeof COMMENT_KINDS)[number];
+
 export const PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const;
 export type Priority = (typeof PRIORITIES)[number];
 

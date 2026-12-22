@@ -65,15 +65,23 @@ Who may call what: **everyone** signed in, **managers** (project managers, admin
 | `DELETE /projects/:id/deletion-request` | managers | An admin declines, or a project manager withdraws. The project stays. |
 | `DELETE /projects/:id` | admins | With everything in it. Also how an admin approves a request. |
 | `GET /tasks` | everyone | Filters: `projectId, sprintId, phaseId, assigneeId, status, priority, q` |
-| `GET /tasks/:id` | everyone | With subtasks and comments |
+| `GET /tasks/:id` | everyone | With subtasks, comments and files (without their contents) |
 | `POST /tasks` | managers | `projectId, title` and any other task field |
 | `PATCH /tasks/:id` | everyone | Staff: only `status`, only on their own tasks |
 | `POST /tasks/:id/move` | everyone | Drag and drop: `{ status, prevId, nextId }`, the neighbors above and below |
 | `DELETE /tasks/:id` | managers | |
-| `POST /tasks/:id/subtasks` | everyone | `{ title }`. Own tasks only for staff, as for the next three. All four answer with the whole task. |
-| `PATCH /tasks/:id/subtasks/:subtaskId` | everyone | `{ title, done }` |
-| `DELETE /tasks/:id/subtasks/:subtaskId` | everyone | |
-| `POST /tasks/:id/comments` | everyone | `{ body }` |
+| `POST /tasks/:id/subtasks` | everyone | `{ title, assigneeId?, dueDate? }`; the assignee must be on the project's team. Staff only on their own tasks. Everything below answers with the whole task. |
+| `PATCH /tasks/:id/subtasks/:subtaskId` | everyone | `{ title, done, assigneeId, dueDate }`. The subtask's own assignee may change `done` only. |
+| `DELETE /tasks/:id/subtasks/:subtaskId` | everyone | As for adding |
+| `POST /tasks/:id/comments` | everyone | Anyone who sees the task. `{ body, parentId? }` as JSON, or a multipart form with `files` (up to 5, 10 MB each). A reply to a reply joins the same thread. |
+| `PATCH /tasks/:id/comments/:commentId` | author | `{ body }`; sets `editedAt` |
+| `DELETE /tasks/:id/comments/:commentId` | author or managers | With its replies and files |
+| `POST /tasks/:id/attachments` | everyone | Multipart `files` (up to 5, 10 MB each). 413 over the size or the plan's storage (Starter 500 MB, Business 5 GB). |
+| `GET /tasks/:id/attachments/:attachmentId` | everyone | The file, always as a download |
+| `DELETE /tasks/:id/attachments/:attachmentId` | uploader or managers | |
+| `POST /tasks/:id/review` | assignee or managers | `{ reviewerId, note? }`: moves the task to Review and emails the reviewer, who must be on the team or an admin, and not the assignee. **Staff can't move tasks to Done; this is their way.** Moving to Review without a reviewer is refused for staff. |
+| `POST /tasks/:id/review/approve` | reviewer or managers | `{ note? }`: Done, and the assignee gets an email |
+| `POST /tasks/:id/review/changes` | reviewer or managers | `{ note }`: back to In progress, with the note as a comment, and the assignee gets an email |
 
 ## Sprints, phases and milestones
 
